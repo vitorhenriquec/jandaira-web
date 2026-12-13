@@ -14,7 +14,9 @@ docker compose run --rm --build tests # testes no navegador, sobre a imagem rec�
 docker compose up dev                 # tela que se atualiza sozinha, em http://localhost:5173
 ```
 
-Os testes não usam os serviços da infra, só a rede dela. Se você baixou apenas este repositório, crie a rede antes com `docker network create jandaira_interna`. Para usar `jandaira-infra` depois, apague-a com `docker network rm jandaira_interna`, porque a infra cria a própria.
+Os testes não usam os serviços da infra, só a rede dela. Se você baixou apenas este repositório, crie a rede antes com `docker network create jandaira_interna`. Para usar `jandaira-infra` depois, rode `docker compose down` e apague a rede com `docker network rm jandaira_interna`, porque a infra cria a própria.
+
+Cada proposta para `develop` ou `main` roda os mesmos testes no GitHub.
 
 A imagem dos testes ocupa cerca de 3,6 GB, porque traz os navegadores.
 
