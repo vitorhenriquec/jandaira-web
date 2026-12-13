@@ -16,6 +16,8 @@ docker compose run --rm api-types     # refaz src/api/schema.ts a partir da API 
 docker compose up dev                 # tela que se atualiza sozinha, em http://localhost:5173
 ```
 
+O modo `dev` não alcança a API, então criar conta ali sempre falha; para isso, use o endereço HTTPS de [HTTPS na sua máquina](#https-na-sua-máquina).
+
 `tests` confere os tipos, as regras (Vitest) e as telas no navegador (Playwright), com uma API simulada. O arquivo `src/api/schema.ts` é gerado: não o edite à mão.
 
 Os testes não usam os serviços da infra, só a rede dela. Se você baixou apenas este repositório, crie a rede antes com `docker network create jandaira_interna`. Para usar `jandaira-infra` depois, rode `docker compose down` e apague a rede com `docker network rm jandaira_interna`, porque a infra cria a própria.

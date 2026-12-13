@@ -11,6 +11,8 @@ const refused: [password: string, problems: string[], sentence: string][] = [
   ['Bolas73fim', ['MISSING_SYMBOL'], 'Na senha, falta um sinal.'],
   ['Bolas 73fi', ['MISSING_SYMBOL'], 'Na senha, falta um sinal.'],
   ['Bolas 73fi', ['MISSING_SYMBOL'], 'Na senha, falta um sinal.'],
+  // U+FEFF é um espaço invisível: não pode valer como sinal.
+  ['Bolas\uFEFF73fi', ['MISSING_SYMBOL'], 'Na senha, falta um sinal.'],
   ['Bolaé73fim', ['MISSING_SYMBOL'], 'Na senha, falta um sinal.'],
   ['bolas73fim', ['MISSING_UPPERCASE', 'MISSING_SYMBOL'], 'Na senha, falta uma letra maiúscula e um sinal.'],
   ['Bola#77fim', ['REPEATED_CHARACTER'], 'Há caractere repetido.'],
