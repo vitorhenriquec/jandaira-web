@@ -28,7 +28,7 @@ for (const { path, title } of pages) {
 
     test('says it is independent from the government', async ({ page }) => {
       await expect(page.getByRole('contentinfo')).toContainText(
-        'Iniciativa independente, sem vínculo com o governo.',
+        'Teste quebrado de propósito',
       )
     })
 
