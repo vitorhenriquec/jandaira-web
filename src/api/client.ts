@@ -1,0 +1,49 @@
+import type { components } from './schema'
+
+export type FieldError = components['schemas']['FieldError']
+type Problem = components['schemas']['Problem']
+
+// O cálculo do resumo da senha e uma internet lenta cabem com folga neste tempo.
+const TIMEOUT_IN_MS = 20_000
+
+/** Por que um pedido à API não deu certo: cada motivo tem a sua mensagem na tela. */
+export class ApiFailure extends Error {
+  constructor(
+    readonly reason: 'offline' | 'server' | 'refused',
+    readonly fieldErrors: FieldError[] = [],
+  ) {
+    super(`A API não atendeu ao pedido: ${reason}`)
+  }
+}
+
+/** Lê o corpo já aberto, ou nulo se a resposta não tem corpo (204). */
+export async function request<Body>(path: string, options: RequestInit = {}): Promise<Body | null> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_IN_MS)
+  try {
+    const response = await fetch(path, { ...options, signal: controller.signal })
+    if (!response.ok) throw await toFailure(response)
+    return response.status === 204 ? null : ((await response.json()) as Body)
+  } catch (error) {
+    if (error instanceof ApiFailure) throw error
+    // Sem resposta, resposta incompleta ou que não é da API. O navegador só sabe dizer se há rede.
+    throw new ApiFailure(navigator.onLine ? 'server' : 'offline')
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export function send<Body>(path: string, content: unknown): Promise<Body | null> {
+  return request<Body>(path, {
+    method: 'POST',
+    // X-Jandaira-Request é a proteção CSRF: outro site não consegue mandar este cabeçalho.
+    headers: { 'Content-Type': 'application/json', 'X-Jandaira-Request': '1' },
+    body: JSON.stringify(content),
+  })
+}
+
+async function toFailure(response: Response): Promise<ApiFailure> {
+  if (response.status !== 409 && response.status !== 422) return new ApiFailure('server')
+  const problem = (await response.json()) as Problem
+  return new ApiFailure('refused', problem.errors)
+}
