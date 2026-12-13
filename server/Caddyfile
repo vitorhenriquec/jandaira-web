@@ -1,0 +1,29 @@
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	root * /srv
+	encode zstd gzip
+
+	handle /saude {
+		respond "ok" 200
+	}
+
+	# Estes arquivos têm o conteúdo no nome e nunca mudam.
+	@immutable path /assets/*
+	header @immutable Cache-Control "public, max-age=31536000, immutable"
+	@mutable not path /assets/*
+	header @mutable Cache-Control "no-cache"
+
+	# Arquivo que não existe dá 404; endereço de página abre o aplicativo.
+	@file path_regexp \.[a-z0-9]+$
+	handle @file {
+		file_server
+	}
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}

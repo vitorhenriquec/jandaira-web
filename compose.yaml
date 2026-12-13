@@ -1,0 +1,53 @@
+# Desenvolvimento local. Suba antes os serviços de ../jandaira-infra.
+name: jandaira-web
+
+services:
+  web:
+    build: .
+    image: jandaira-web:local
+    networks:
+      internal: { aliases: [jandaira-web] }
+      # Só aqui no desenvolvimento: os testes dividem esta rede e baixam pacotes.
+      local:
+    mem_limit: 64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    environment: { XDG_DATA_HOME: /tmp, XDG_CONFIG_HOME: /tmp }
+    tmpfs: [/tmp]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/saude"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Tela que se atualiza enquanto você edita: http://localhost:5173
+  dev:
+    profiles: [dev]
+    image: node:24-alpine
+    working_dir: /app
+    command: sh -c "npm ci --ignore-scripts && npm run dev"
+    ports: ["127.0.0.1:5173:5173"]
+    volumes: [".:/app", "node-modules:/app/node_modules"]
+
+  tests:
+    profiles: [tests]
+    image: mcr.microsoft.com/playwright:v1.66.0-noble
+    working_dir: /app
+    command: sh -c "npm ci --ignore-scripts && npx tsc --noEmit && npx playwright test"
+    environment: { JANDAIRA_ENDERECO: "http://localhost:8080" }
+    # Divide a rede com o web: o navegador só libera o modo sem internet em localhost.
+    network_mode: "service:web"
+    depends_on: { web: { condition: service_healthy } }
+    ipc: host
+    volumes: [".:/app", "test-node-modules:/app/node_modules"]
+
+networks:
+  internal:
+    name: jandaira_interna
+    external: true
+  local:
+
+volumes:
+  node-modules:
+  test-node-modules:
