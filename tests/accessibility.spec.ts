@@ -104,8 +104,10 @@ for (const { name, path, title, signedInAs, isApiDown, prepare } of pages) {
 
 test('the keyboard reaches the content on the first Tab', async ({ page }) => {
   await page.goto('/')
-  await page.keyboard.press('Tab')
   const skipLink = page.getByRole('link', { name: 'Ir para o conteúdo' })
+  // Em máquina lenta, o Tab chegaria antes de a página ser desenhada e se perderia.
+  await expect(skipLink).toBeAttached()
+  await page.keyboard.press('Tab')
   await expect(skipLink).toBeFocused()
   await expect(skipLink).toBeInViewport()
   await page.keyboard.press('Enter')
