@@ -51,7 +51,7 @@ Uma violação da WCAG 2.2 AA reprova os testes. Toda página nova entra na list
 O teste automático não encontra tudo. Antes de entregar uma jornada, confira também com teclado, leitor de tela e zoom de 200%.
 
 - Nada depende só de cor, som ou voz.
-- Ícone vem sempre com palavra.
+- Ícone vem sempre com palavra. A exceção é o olho que mostra a senha: o nome dele fica para o leitor de tela e para o mouse.
 - Botões e links têm pelo menos 44 px de altura.
 - Movimento respeita a preferência do aparelho.
 

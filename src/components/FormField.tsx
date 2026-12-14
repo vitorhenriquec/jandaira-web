@@ -16,7 +16,7 @@ interface FormFieldProps {
   maxLength?: number
   /** Identificador de outro texto que o leitor de tela lê ao entrar no campo. */
   describedBy?: string
-  /** Botão ao lado do campo. */
+  /** Botão dentro do campo, no fim dele. */
   action?: ReactNode
   children?: ReactNode
 }

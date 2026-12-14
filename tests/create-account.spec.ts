@@ -2,8 +2,8 @@ import { expect, type Page, test } from '@playwright/test'
 import { SimulatedApi } from './support/simulatedApi'
 
 const VALID_PASSWORD = 'Bola#73fim'
-const HIDDEN_REPETITION = 'Toque em "Mostrar" para ver qual.'
-const HIDDEN_DIFFERENCE = 'As duas senhas não são iguais. Toque em "Mostrar" para comparar.'
+const HIDDEN_REPETITION = 'Toque no olho para ver qual.'
+const HIDDEN_DIFFERENCE = 'As duas senhas não são iguais. Toque no olho para comparar.'
 
 const nameField = (page: Page) => page.getByLabel('Seu nome')
 const emailField = (page: Page) => page.getByLabel('Seu e-mail')
@@ -298,7 +298,7 @@ test.describe('E01-REQ-03: the repeated character', () => {
   })
 })
 
-test.describe('"Mostrar" and "Esconder"', () => {
+test.describe('the eye that shows and hides the password', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/criar-conta')
   })
@@ -311,19 +311,30 @@ test.describe('"Mostrar" and "Esconder"', () => {
   test('show and hide the two passwords together, and send nothing', async ({ page }) => {
     await fillForm(page)
     await expectPasswordsOfType(page, 'password')
-    await expect(showButton(page)).toHaveText('Mostrar')
-    const width = (await showButton(page).boundingBox())?.width
+    const closedEye = await showButton(page).locator('svg').innerHTML()
 
     await showButton(page).click()
     await expectPasswordsOfType(page, 'text')
-    await expect(hideButton(page)).toHaveText('Esconder')
-    expect((await hideButton(page).boundingBox())?.width).toBe(width)
+    expect(await hideButton(page).locator('svg').innerHTML()).not.toBe(closedEye)
     await expectFormIntact(page)
 
     await hideButton(page).click()
     await expectPasswordsOfType(page, 'password')
     await expectFormIntact(page)
     expect(api.receivedSignUps).toEqual([])
+  })
+
+  test('is inside the field, and a long password does not go under it', async ({ page }) => {
+    const field = await passwordField(page).boundingBox()
+    const eye = await showButton(page).boundingBox()
+    if (!field || !eye) throw new Error('O campo e o olho precisam estar na tela')
+    expect(eye.width).toBeGreaterThanOrEqual(44)
+    expect(eye.x).toBeGreaterThan(field.x)
+    expect(eye.x + eye.width).toBeLessThanOrEqual(field.x + field.width)
+    expect(eye.y).toBeGreaterThanOrEqual(field.y)
+    expect(eye.y + eye.height).toBeLessThanOrEqual(field.y + field.height)
+    const padding = await passwordField(page).evaluate((input) => parseFloat(getComputedStyle(input).paddingRight))
+    expect(padding).toBeGreaterThanOrEqual(eye.width)
   })
 
   test('work on the first touch, even when an error appears', async ({ page }) => {

@@ -214,15 +214,37 @@ a {
 }
 
 .field-row {
-  display: flex;
-  gap: var(--space-1);
+  position: relative;
 }
 
-/* Largura fixa: a linha não pula quando "Mostrar" vira "Esconder". */
+/* O texto longo não passa por baixo do botão. */
+.field-row:has(.field-button) .field-input {
+  padding-inline-end: 3.25rem;
+}
+
+/* O Edge põe o próprio olho no campo da senha; ficariam dois. */
+.field-input::-ms-reveal {
+  display: none;
+}
+
 .field-button {
-  flex: none;
-  width: 7rem;
-  padding-inline: var(--space-1);
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--blue);
+  cursor: pointer;
+}
+
+.field-button svg {
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .field-input[aria-invalid='true'] {

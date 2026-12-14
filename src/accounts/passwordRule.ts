@@ -55,7 +55,7 @@ function stateOfRule(code: string, problems: string[]): PasswordRuleState {
 
 /** Com a senha escondida, nunca mostra qual caractere se repetiu. */
 export function describeRepeated(password: string, isVisible: boolean): string | undefined {
-  if (!isVisible) return 'Toque em "Mostrar" para ver qual.'
+  if (!isVisible) return 'Toque no olho para ver qual.'
   const names = findRepeated(charactersOf(password)).map((character) => (/\s/.test(character) ? 'espaço' : character))
   // A API pode achar uma repetição que a tela não acha.
   return names.length > 0 ? `Você repetiu: ${[...new Set(names)].join(' ')}` : undefined

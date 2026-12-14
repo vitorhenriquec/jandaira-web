@@ -74,7 +74,7 @@ function describePasswordAgain(problems: string[], isPasswordVisible: boolean): 
   if (problems.length === 0) return undefined
   if (problems.includes('REQUIRED')) return 'Escreva a senha de novo.'
   const sentence = 'As duas senhas não são iguais.'
-  return isPasswordVisible ? sentence : `${sentence} Toque em "Mostrar" para comparar.`
+  return isPasswordVisible ? sentence : `${sentence} Toque no olho para comparar.`
 }
 
 function checkEmail(email: string): string[] {

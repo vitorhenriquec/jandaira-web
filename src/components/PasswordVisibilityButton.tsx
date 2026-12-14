@@ -1,0 +1,22 @@
+const OPEN_EYE = 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6'
+const CLOSED_EYE = 'M2.5 9.5c2 3.6 5.4 5.5 9.5 5.5s7.5-1.9 9.5-5.5M12 15v3.5M5.8 13.2l-2 2.8M18.2 13.2l2 2.8'
+
+interface PasswordVisibilityButtonProps {
+  isVisible: boolean
+  onToggle: () => void
+}
+
+/**
+ * Olho aberto: a senha está à mostra. Olho fechado: está escondida. O nome, para o leitor de tela e
+ * para quem passa o mouse, diz o que o toque faz; como ele muda, dispensa aria-pressed.
+ */
+export function PasswordVisibilityButton({ isVisible, onToggle }: PasswordVisibilityButtonProps) {
+  const name = isVisible ? 'Esconder a senha' : 'Mostrar a senha'
+  return (
+    <button type="button" className="field-button" aria-label={name} title={name} onClick={onToggle}>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+        <path d={isVisible ? OPEN_EYE : CLOSED_EYE} />
+      </svg>
+    </button>
+  )
+}

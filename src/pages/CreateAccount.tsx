@@ -20,6 +20,7 @@ import { createAccount } from '../api/accounts'
 import { ApiFailure } from '../api/client'
 import { FormField } from '../components/FormField'
 import { PasswordRules } from '../components/PasswordRules'
+import { PasswordVisibilityButton } from '../components/PasswordVisibilityButton'
 
 const OFFLINE_MESSAGE =
   'Sem internet, não dá para continuar. O que você escreveu está aqui. Tente de novo quando a internet voltar.'
@@ -109,21 +110,6 @@ function SignUpForm() {
         {isSending && 'Criando sua conta…'}
       </p>
     </form>
-  )
-}
-
-/** Vale para as duas senhas. O nome muda junto com o estado, por isso dispensa aria-pressed. */
-function PasswordVisibilityButton({ isVisible, onToggle }: { isVisible: boolean; onToggle: () => void }) {
-  const word = isVisible ? 'Esconder' : 'Mostrar'
-  return (
-    <button
-      type="button"
-      className="button button-secondary field-button"
-      aria-label={`${word} a senha`}
-      onClick={onToggle}
-    >
-      {word}
-    </button>
   )
 }
 

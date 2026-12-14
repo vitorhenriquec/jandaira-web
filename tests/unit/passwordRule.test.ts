@@ -36,7 +36,7 @@ describe('password rule', () => {
   })
 
   it('does not name what repeats while the password is hidden', () => {
-    expect(describeRepeated('Bola#77fim', false)).toBe('Toque em "Mostrar" para ver qual.')
+    expect(describeRepeated('Bola#77fim', false)).toBe('Toque no olho para ver qual.')
   })
 
   it.each([
