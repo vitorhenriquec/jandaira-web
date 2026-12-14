@@ -1,0 +1,20 @@
+import { Link, Navigate } from 'react-router'
+import { useSession } from '../accounts/SessionProvider'
+
+/** Só diz que a pessoa saiu quando a API confirma que não há conta aberta. */
+export function SignedOut() {
+  const { session } = useSession()
+  if (session.status === 'loading') return <p role="status">Abrindo…</p>
+  if (session.status === 'open') return <Navigate to="/minhas-aulas" replace />
+  if (session.status === 'unavailable') return <Navigate to="/" replace />
+  return (
+    <section className="intro">
+      <title>Você saiu | Jandaira</title>
+      <h1>Você saiu da Jandaira</h1>
+      <p>Suas aulas não ficaram guardadas neste aparelho.</p>
+      <Link className="button" to="/">
+        Voltar para o início
+      </Link>
+    </section>
+  )
+}

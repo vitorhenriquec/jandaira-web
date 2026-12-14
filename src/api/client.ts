@@ -6,6 +6,9 @@ type Problem = components['schemas']['Problem']
 // O cálculo do resumo da senha e uma internet lenta cabem com folga neste tempo.
 const TIMEOUT_IN_MS = 20_000
 
+// Proteção CSRF: outro site não consegue mandar este cabeçalho.
+const CSRF_PROTECTION = { 'X-Jandaira-Request': '1' }
+
 /** Por que um pedido à API não deu certo: cada motivo tem a sua mensagem na tela. */
 export class ApiFailure extends Error {
   constructor(
@@ -36,10 +39,13 @@ export async function request<Body>(path: string, options: RequestInit = {}): Pr
 export function send<Body>(path: string, content: unknown): Promise<Body | null> {
   return request<Body>(path, {
     method: 'POST',
-    // X-Jandaira-Request é a proteção CSRF: outro site não consegue mandar este cabeçalho.
-    headers: { 'Content-Type': 'application/json', 'X-Jandaira-Request': '1' },
+    headers: { 'Content-Type': 'application/json', ...CSRF_PROTECTION },
     body: JSON.stringify(content),
   })
+}
+
+export async function remove(path: string): Promise<void> {
+  await request(path, { method: 'DELETE', headers: CSRF_PROTECTION })
 }
 
 async function toFailure(response: Response): Promise<ApiFailure> {

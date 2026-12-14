@@ -32,7 +32,8 @@ export interface paths {
         get: operations["readSession"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Fecha a conta neste navegador e apaga o cookie da sessão. */
+        delete: operations["closeSession"];
         options?: never;
         head?: never;
         patch?: never;
@@ -165,6 +166,36 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    closeSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nenhuma conta aberta, mesmo que a sessão já tivesse acabado. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Falta a proteção CSRF. A sessão continua aberta. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
         };
     };

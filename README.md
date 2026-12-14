@@ -11,7 +11,7 @@ Suba antes os serviços, na pasta `../jandaira-infra`, com `./scripts/iniciar.sh
 ```sh
 docker compose up -d --build --wait   # site em http://localhost:8080, pelo Caddy da infra
 docker compose run --rm --build tests # testes no navegador, sobre a imagem recém-construída
-docker compose run --rm journey       # cria uma conta de verdade, com a API real e por HTTPS
+docker compose run --rm journey       # cria contas de verdade e sai delas, com a API real e por HTTPS
 docker compose run --rm api-types     # refaz src/api/schema.ts a partir da API ligada
 docker compose up dev                 # tela que se atualiza sozinha, em http://localhost:5173
 ```

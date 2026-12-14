@@ -1,13 +1,16 @@
 import { useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { useSession } from '../accounts/SessionProvider'
+import { useSignOut } from '../accounts/useSignOut'
 
 /** Cabeçalho, conteúdo e rodapé de todas as páginas. */
 export function Layout() {
   const content = useRef<HTMLElement>(null)
   const { pathname } = useLocation()
   const previousPathname = useRef(pathname)
-  const { refreshSession } = useSession()
+  const { session, refreshSession } = useSession()
+  const { failure, isSigningOut, leave } = useSignOut()
+  const isAccountOpen = session.status === 'open'
 
   // Ao trocar de página, leva o foco ao título para o leitor de tela anunciar a mudança.
   useEffect(() => {
@@ -34,9 +37,16 @@ export function Layout() {
               <small>Aulas prontas para todos</small>
             </span>
           </Link>
-          <AccountLink pathname={pathname} />
+          {isAccountOpen ? <AccountActions onSignOut={leave} /> : <CreateAccountLink pathname={pathname} />}
         </div>
       </header>
+      {/* Vazia até haver aviso: o leitor de tela só anuncia o que muda em uma área que já existe. */}
+      {isAccountOpen && (
+        <div className="container sign-out-notice">
+          <p role="status">{isSigningOut && 'Saindo…'}</p>
+          <div role="alert">{failure && <p className="error-text">{failure}</p>}</div>
+        </div>
+      )}
       <main id="conteudo" ref={content} tabIndex={-1} className="container">
         <Outlet />
       </main>
@@ -53,16 +63,22 @@ export function Layout() {
   )
 }
 
-function AccountLink({ pathname }: { pathname: string }) {
-  const { session } = useSession()
-  if (session.status === 'loading') return null
-  if (session.status === 'open') {
-    return (
+function AccountActions({ onSignOut }: { onSignOut: () => void }) {
+  return (
+    <div className="header-actions">
       <NavLink className="button button-secondary" to="/minhas-aulas">
         Minhas aulas
       </NavLink>
-    )
-  }
+      <button type="button" className="button button-secondary" onClick={onSignOut}>
+        Sair
+      </button>
+    </div>
+  )
+}
+
+function CreateAccountLink({ pathname }: { pathname: string }) {
+  const { session } = useSession()
+  if (session.status === 'loading') return null
   // Na própria tela, o link repetiria o nome do botão que envia o cadastro.
   if (pathname === '/criar-conta') return null
   return (

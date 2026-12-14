@@ -11,5 +11,7 @@ export default defineConfig({
     locale: 'pt-BR',
     // O certificado é criado pelo próprio Caddy, só para esta máquina.
     ignoreHTTPSErrors: true,
+    // Sem isto, o navegador recusa o service worker, e o site não guardaria os arquivos públicos.
+    launchOptions: { args: ['--ignore-certificate-errors'] },
   },
 })

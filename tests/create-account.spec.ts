@@ -22,8 +22,8 @@ test.use({ serviceWorkers: 'block' })
 
 let api: SimulatedApi
 
-test.beforeEach(async ({ page }) => {
-  api = await SimulatedApi.start(page)
+test.beforeEach(async ({ context }) => {
+  api = await SimulatedApi.start(context)
 })
 
 const RULES = [

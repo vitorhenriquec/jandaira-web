@@ -10,6 +10,7 @@ import { CreateAccount } from './pages/CreateAccount'
 import { Home } from './pages/Home'
 import { MyLessons } from './pages/MyLessons'
 import { NotFound } from './pages/NotFound'
+import { SignedOut } from './pages/SignedOut'
 
 const routes = createBrowserRouter([
   {
@@ -18,6 +19,7 @@ const routes = createBrowserRouter([
       { index: true, element: <Home /> },
       { path: 'criar-conta', element: <CreateAccount /> },
       { path: 'minhas-aulas', element: <MyLessons /> },
+      { path: 'voce-saiu', element: <SignedOut /> },
       { path: '*', element: <NotFound /> },
     ],
   },
