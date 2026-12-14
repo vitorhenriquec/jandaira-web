@@ -13,7 +13,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cria a conta e abre a sessão, em um cookie. */
+        /** Cria a conta e abre a sessão, em um cookie, e fecha a que estava aberta neste navegador. */
         post: operations["createAccount"];
         delete?: never;
         options?: never;

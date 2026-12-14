@@ -34,4 +34,9 @@ describe('what a tab shows after the API says who has the account open', () => {
       expect(stateAfterAnswer(previous, 'unavailable')).toBe(previous)
     }
   })
+
+  it('a failure makes a tab forget an account that another tab put in doubt', () => {
+    expect(stateAfterAnswer(openState(ana), 'unavailable', true)).toEqual({ status: 'unavailable' })
+    expect(stateAfterAnswer(openState(ana), ana, true)).toEqual({ status: 'open', ...ana })
+  })
 })

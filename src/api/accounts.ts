@@ -5,7 +5,7 @@ export type CreateAccountRequest = components['schemas']['CreateAccountRequest']
 export type SignInRequest = components['schemas']['SignInRequest']
 export type Session = components['schemas']['Session']
 
-/** Cria a conta e já abre a sessão, em um cookie que o código do site não lê. */
+/** Cria a conta, abre a sessão em um cookie que o código do site não lê e fecha a que estava aberta neste navegador. */
 export function createAccount(account: CreateAccountRequest): Promise<Session> {
   return openSession('/api/v1/accounts', account)
 }

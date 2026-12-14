@@ -246,6 +246,26 @@ test.describe('E01-REQ-09: the other tabs', () => {
     await expectSignedOut(otherTab)
   })
 
+  for (const path of ['/entrar', '/criar-conta']) {
+    test(`a filled "${path}" becomes empty even when the answer of the sign-out is lost`, async ({ page, context }) => {
+      api.endSession()
+      const formTab = await openInAnotherTab(context, path)
+      await expect(header(formTab).getByRole('link', { name: /^(Entrar|Criar conta)$/ })).toBeVisible()
+      const fields = formTab.getByRole('main').locator('input')
+      for (const field of await fields.all()) await field.fill('ana@exemplo.com')
+      api.openAccount('Ana Souza')
+      await openMyLessons(page)
+      api.loseSignOutAnswers()
+      await signOutButton(page).click()
+      await expect(page.getByRole('alert')).toHaveText(SERVER)
+
+      await header(page).getByRole('link', { name: /^Jandaira/ }).click()
+      await expect(createAccountLink(page)).toBeVisible()
+      for (const field of await fields.all()) await expect(field).toHaveValue('')
+      await expect(formTab).toHaveURL(path)
+    })
+  }
+
   test('a tab without an open account does not empty the sign-up form of another', async ({ page, context }) => {
     api.endSession()
     const otherTab = await openInAnotherTab(context, '/criar-conta')

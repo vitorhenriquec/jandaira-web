@@ -267,6 +267,34 @@ test.describe('E01-REQ-05: another person in the same browser', () => {
     await expectSignedOut(page)
   })
 
+  test('a tab that cannot check who signed in stops showing the first person', async ({ page, context }) => {
+    const anaTab = await openAnaBeside(page, context, '/entrar')
+    // Só a aba de Ana fica sem resposta; a de Bia continua falando com a API.
+    await anaTab.route('**/api/v1/session', (route) => route.fulfill({ status: 503, body: 'fora do ar' }))
+    await fillForm(page, 'bia@exemplo.com')
+    await submitButton(page).click()
+
+    await expectSignedIn(page, 'Bia Lima')
+    await expect(anaTab.getByRole('alert')).toHaveText(
+      'Não conseguimos falar com a Jandaira. Tente de novo em alguns minutos.',
+    )
+    await expect(anaTab).toHaveURL('/minhas-aulas')
+    await expect(anaTab.locator('body')).not.toContainText(/Ana|Você saiu/)
+    await expect(signOutButton(anaTab)).toHaveCount(0)
+  })
+
+  test('a check that the tab makes on its own keeps the known account when it gets no answer', async ({ page }) => {
+    api.openAccount('Ana Souza')
+    await page.goto('/')
+    await expect(signOutButton(page)).toBeVisible()
+    api.goDown()
+    const answered = page.waitForResponse('**/api/v1/session')
+    await header(page).getByRole('link', { name: 'Minhas aulas' }).click()
+    await answered
+    await letTheTabSettle(page)
+    await expectSignedIn(page)
+  })
+
   test('a refusal closes nobody', async ({ page, context }) => {
     const anaTab = await openAnaBeside(page, context, '/entrar')
     await fillForm(page, 'bia@exemplo.com', 'Bola#73fin')

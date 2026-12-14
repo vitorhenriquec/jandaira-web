@@ -29,12 +29,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // A resposta da API e o aviso de outra aba chegam entre dois desenhos da tela e precisam do valor de agora.
   const latestSession = useRef(session)
   const latestChange = useRef(0)
+  // Outra aba avisou que a conta pode ter mudado, e a API ainda não respondeu se mudou.
+  const isInDoubt = useRef(false)
   const rememberedEmail = useRef('')
 
   /** Toda mudança passa por aqui e descarta as respostas que ainda vão chegar. */
   const change = useCallback((next: SessionState) => {
     latestChange.current++
     latestSession.current = next
+    isInDoubt.current = false
     setSession(next)
   }, [])
 
@@ -53,12 +56,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const answer = await askSession()
     // Uma resposta atrasada não pode desfazer o que aconteceu depois dela.
     if (thisChange !== latestChange.current) return
-    const next = stateAfterAnswer(latestSession.current, answer)
+    const next = stateAfterAnswer(latestSession.current, answer, isInDoubt.current)
     if (latestSession.current.status !== 'open' || next.status !== 'signed-out') return change(next)
     forgetAccount('signed-out')
     // A resposta da saída pode ter se perdido: quem descobre depois que a conta fechou avisa as outras abas.
-    // Elas conferem antes de fechar, porque outra pessoa já pode ter entrado em uma delas.
-    tellOtherTabs('check-session')
+    // Se há outra conta aberta, elas só conferem, para não fechar a aba de quem entrou.
+    tellOtherTabs(answer === null ? 'signed-out' : 'check-session')
   }, [change, forgetAccount])
 
   useOtherTabs(
@@ -67,7 +70,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (message === 'signed-out') return forgetAccount('signed-out')
         // Sem conta aberta, não há o que fechar, e quem está escrevendo em um formulário continua.
         const { status } = latestSession.current
-        if (status === 'open' || status === 'loading') void refreshSession()
+        if (status !== 'open' && status !== 'loading') return
+        isInDoubt.current = true
+        void refreshSession()
       },
       [forgetAccount, refreshSession],
     ),

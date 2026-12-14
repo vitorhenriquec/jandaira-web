@@ -17,10 +17,15 @@ export function openState({ accountId, accountName }: Session): SessionState {
   return { status: 'open', accountId, accountName }
 }
 
-/** Uma aba com conta aberta nunca troca de pessoa em silêncio: se a conta não é mais a mesma, ela saiu. */
-export function stateAfterAnswer(previous: SessionState, answer: SessionAnswer): SessionState {
-  // Uma falha passageira não apaga o que já sabíamos.
-  if (answer === 'unavailable') return previous.status === 'loading' ? { status: 'unavailable' } : previous
+/**
+ * Uma aba com conta aberta nunca troca de pessoa em silêncio: se a conta não é mais a mesma, ela saiu.
+ * Há dúvida quando outra aba avisou que a conta pode ter mudado.
+ */
+export function stateAfterAnswer(previous: SessionState, answer: SessionAnswer, isInDoubt = false): SessionState {
+  if (answer === 'unavailable') {
+    // Uma falha passageira não apaga o que já sabíamos, a não ser que isso esteja em dúvida.
+    return previous.status === 'loading' || isInDoubt ? { status: 'unavailable' } : previous
+  }
   if (previous.status === 'open' && previous.accountId !== answer?.accountId) return { status: 'signed-out' }
   return answer ? openState(answer) : { status: 'closed' }
 }
