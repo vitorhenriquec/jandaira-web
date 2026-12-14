@@ -538,8 +538,10 @@ test.describe('E01-REQ-07: too many attempts', () => {
     await expect(notice(page)).toBeFocused()
 
     api.liftSignInLimit()
-    await page.keyboard.press('Tab')
-    await expect(submitButton(page)).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(showButton(page)).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(passwordField(page)).toBeFocused()
     await page.keyboard.press('Enter')
     await expectSignedIn(page)
   })
