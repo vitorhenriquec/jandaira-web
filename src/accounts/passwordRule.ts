@@ -15,6 +15,9 @@ const missingParts = [
 /** Na ordem da tela, que é a mesma da API. */
 const ruleCodes = ['TOO_SHORT', ...missingParts.map(({ code }) => code), 'REPEATED_CHARACTER']
 
+/** Chama o botão pelo nome que o leitor de tela anuncia, e não só pelo desenho. */
+export const SHOW_PASSWORD_HINT = 'Toque em Mostrar a senha, o botão do olho,'
+
 export type PasswordRuleState = 'met' | 'missing' | 'repeated'
 
 /** Conta como a pessoa vê: "é" e um emoji simples são um caractere cada. */
@@ -57,7 +60,7 @@ function stateOfRule(code: string, problems: string[]): PasswordRuleState {
 export function describeRepeated(password: string, isVisible: boolean): string | undefined {
   const names = nameRepeated(password)
   if (names.length === 0) return undefined
-  return isVisible ? `Você repetiu: ${names.join(' ')}` : 'Toque no olho para ver qual.'
+  return isVisible ? `Você repetiu: ${names.join(' ')}` : `${SHOW_PASSWORD_HINT} para ver qual.`
 }
 
 /** Fica vazio se só a API achou a repetição ou se o caractere é invisível, como os que compõem alguns emojis. */

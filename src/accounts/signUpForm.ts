@@ -1,6 +1,6 @@
 import type { FieldError } from '../api/client'
 import { checkEmail, emailMessages as commonEmailMessages, MAXIMUM_EMAIL_LENGTH } from './emailCheck'
-import { findPasswordProblems, isPasswordProblem } from './passwordRule'
+import { findPasswordProblems, isPasswordProblem, SHOW_PASSWORD_HINT } from './passwordRule'
 
 /** Na ordem da tela: o foco vai ao primeiro campo com erro. */
 const signUpFields = ['name', 'email', 'password', 'passwordAgain'] as const
@@ -73,5 +73,5 @@ function describePasswordAgain(problems: string[], isPasswordVisible: boolean): 
   if (problems.length === 0) return undefined
   if (problems.includes('REQUIRED')) return 'Escreva a senha de novo.'
   const sentence = 'As duas senhas não são iguais.'
-  return isPasswordVisible ? sentence : `${sentence} Toque no olho para comparar.`
+  return isPasswordVisible ? sentence : `${sentence} ${SHOW_PASSWORD_HINT} para comparar.`
 }

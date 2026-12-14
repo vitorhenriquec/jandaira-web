@@ -2,8 +2,8 @@ import { expect, type Page, test } from '@playwright/test'
 import { SimulatedApi } from './support/simulatedApi'
 
 const VALID_PASSWORD = 'Bola#73fim'
-const HIDDEN_REPETITION = 'Toque no olho para ver qual.'
-const HIDDEN_DIFFERENCE = 'As duas senhas não são iguais. Toque no olho para comparar.'
+const HIDDEN_REPETITION = 'Toque em Mostrar a senha, o botão do olho, para ver qual.'
+const HIDDEN_DIFFERENCE = 'As duas senhas não são iguais. Toque em Mostrar a senha, o botão do olho, para comparar.'
 
 // Só o olho aberto tem pupila, e só a regra certa tem o sinal de visto.
 const PUPIL = 'path[d*="a3 3"]'

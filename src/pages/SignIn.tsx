@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Navigate, useLocation } from 'react-router'
 import { MAXIMUM_EMAIL_LENGTH } from '../accounts/emailCheck'
+import { SHOW_PASSWORD_HINT } from '../accounts/passwordRule'
 import { readReturnPath } from '../accounts/returnPath'
 import { describeSendingFailure } from '../accounts/sendingFailure'
 import { useSession } from '../accounts/SessionProvider'
@@ -12,14 +13,15 @@ import {
   type SignInField,
   type SignInValues,
 } from '../accounts/signInForm'
+import { usePasswordVisibility } from '../accounts/usePasswordVisibility'
 import { signIn } from '../api/accounts'
 import { ApiFailure } from '../api/client'
+import { AccountForm } from '../components/AccountForm'
 import { FormField } from '../components/FormField'
-import { PasswordVisibilityButton } from '../components/PasswordVisibilityButton'
-import { SubmitButton } from '../components/SubmitButton'
+import { PasswordField } from '../components/PasswordField'
 
 const REFUSED_MESSAGE =
-  'O e-mail ou a senha não confere. Toque em Mostrar a senha, o botão do olho, e confira. Letra maiúscula e minúscula fazem diferença.'
+  `O e-mail ou a senha não confere. ${SHOW_PASSWORD_HINT} e confira. Letra maiúscula e minúscula fazem diferença.`
 
 export function SignIn() {
   const { session, forgetCount } = useSession()
@@ -40,12 +42,10 @@ export function SignIn() {
 
 function SignInForm() {
   const { values, errors, isRefused, failure, isSending, form, refusal, change, submit } = useSignIn()
-  const [isPasswordVisible, setIsPasswordVisible] = useState(false)
+  const password = usePasswordVisibility()
 
-  // Um campo com a senha à mostra é texto comum, e o navegador poderia guardá-lo no aparelho.
   function hidePasswordAndSubmit(event: FormEvent) {
-    // Sem flushSync, o envio começaria antes de o campo mudar na tela.
-    flushSync(() => setIsPasswordVisible(false))
+    password.hideNow()
     void submit(event)
   }
 
@@ -57,8 +57,14 @@ function SignInForm() {
   })
 
   return (
-    <form ref={form} className="form" noValidate onSubmit={hidePasswordAndSubmit}>
-      <p className="form-note">Preencha todos os campos.</p>
+    <AccountForm
+      ref={form}
+      onSubmit={hidePasswordAndSubmit}
+      submitLabel="Entrar"
+      sendingLabel="Entrando…"
+      isSending={isSending}
+      failure={failure}
+    >
       <FormField
         {...fieldProps('email')}
         label="Seu e-mail"
@@ -66,35 +72,25 @@ function SignInForm() {
         autoComplete="username"
         maxLength={MAXIMUM_EMAIL_LENGTH}
       />
-      <FormField
+      <PasswordField
         {...fieldProps('password')}
         label="Sua senha"
-        type={isPasswordVisible ? 'text' : 'password'}
         autoComplete="current-password"
         describedBy="aviso-da-senha"
-        action={
-          <PasswordVisibilityButton
-            isVisible={isPasswordVisible}
-            onToggle={() => setIsPasswordVisible(!isPasswordVisible)}
-          />
-        }
+        isVisible={password.isVisible}
+        onToggleVisibility={password.toggle}
       >
         <p id="aviso-da-senha" className="field-note">
           Outras pessoas usam este aparelho? Não salve a senha no navegador.
         </p>
-      </FormField>
+      </PasswordField>
       {/* Recebe o foco, e o leitor de tela a lê por isso. Em uma região viva, ela seria lida duas vezes. */}
       {isRefused && (
         <p ref={refusal} tabIndex={-1} className="error-text">
           {REFUSED_MESSAGE}
         </p>
       )}
-      <div role="alert">{failure && <p className="error-text">{failure}</p>}</div>
-      <SubmitButton>Entrar</SubmitButton>
-      <p role="status" className="form-status">
-        {isSending && 'Entrando…'}
-      </p>
-    </form>
+    </AccountForm>
   )
 }
 

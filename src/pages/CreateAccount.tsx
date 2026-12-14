@@ -17,12 +17,13 @@ import {
   type SignUpProblems,
   type SignUpValues,
 } from '../accounts/signUpForm'
+import { usePasswordVisibility } from '../accounts/usePasswordVisibility'
 import { createAccount } from '../api/accounts'
 import { ApiFailure } from '../api/client'
+import { AccountForm } from '../components/AccountForm'
 import { FormField } from '../components/FormField'
+import { PasswordField } from '../components/PasswordField'
 import { PasswordRules } from '../components/PasswordRules'
-import { PasswordVisibilityButton } from '../components/PasswordVisibilityButton'
-import { SubmitButton } from '../components/SubmitButton'
 
 const emptyForm: SignUpValues = { name: '', email: '', password: '', passwordAgain: '' }
 
@@ -41,16 +42,13 @@ export function CreateAccount() {
 
 function SignUpForm() {
   const { values, problems, failure, isSending, form, change, showProblems, submit } = useSignUp()
-  const [isPasswordVisible, setIsPasswordVisible] = useState(false)
-  const errors = describeProblems(problems, isPasswordVisible)
+  const password = usePasswordVisibility()
+  const errors = describeProblems(problems, password.isVisible)
   // O que só a API recusou também aparece nas regras.
   const passwordProblems = problems.password.length > 0 ? problems.password : findPasswordProblems(values.password)
-  const passwordType = isPasswordVisible ? 'text' : 'password'
 
-  // Um campo com a senha à mostra é texto comum, e o navegador poderia guardá-lo no aparelho.
   function hidePasswordAndSubmit(event: FormEvent) {
-    // Sem flushSync, o envio começaria antes de o campo mudar na tela.
-    flushSync(() => setIsPasswordVisible(false))
+    password.hideNow()
     void submit(event)
   }
 
@@ -68,8 +66,14 @@ function SignUpForm() {
   })
 
   return (
-    <form ref={form} className="form" noValidate onSubmit={hidePasswordAndSubmit}>
-      <p className="form-note">Preencha todos os campos.</p>
+    <AccountForm
+      ref={form}
+      onSubmit={hidePasswordAndSubmit}
+      submitLabel="Criar conta"
+      sendingLabel="Criando sua conta…"
+      isSending={isSending}
+      failure={failure}
+    >
       <FormField
         {...fieldProps('name')}
         label="Seu nome"
@@ -87,41 +91,31 @@ function SignUpForm() {
       >
         {problems.email.includes('ALREADY_USED') && <SignInWithEmailButton email={values.email} />}
       </FormField>
-      <FormField
+      <PasswordField
         {...fieldProps('password')}
         label="Crie uma senha"
-        type={passwordType}
         autoComplete="new-password"
         describedBy="regras-da-senha"
         isInvalid={problems.password.length > 0}
         onBlur={checkPasswordOnLeave}
-        action={
-          <PasswordVisibilityButton
-            isVisible={isPasswordVisible}
-            onToggle={() => setIsPasswordVisible(!isPasswordVisible)}
-          />
-        }
+        isVisible={password.isVisible}
+        onToggleVisibility={password.toggle}
       >
         <PasswordRules
           id="regras-da-senha"
           password={values.password}
           problems={passwordProblems}
-          isPasswordVisible={isPasswordVisible}
+          isPasswordVisible={password.isVisible}
         />
-      </FormField>
-      <FormField
+      </PasswordField>
+      <PasswordField
         {...fieldProps('passwordAgain')}
         label="Escreva a senha de novo"
-        type={passwordType}
         autoComplete="new-password"
+        isVisible={password.isVisible}
         onBlur={() => values.passwordAgain && showProblems('passwordAgain', checkPasswordAgain(values))}
       />
-      <div role="alert">{failure && <p className="error-text">{failure}</p>}</div>
-      <SubmitButton>Criar conta</SubmitButton>
-      <p role="status" className="form-status">
-        {isSending && 'Criando sua conta…'}
-      </p>
-    </form>
+    </AccountForm>
   )
 }
 
