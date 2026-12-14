@@ -1,12 +1,16 @@
 import type { FieldError } from '../api/client'
-import { describePasswordProblems, findPasswordProblems } from './passwordRule'
+import { describePasswordProblems, findPasswordProblems, isPasswordProblem } from './passwordRule'
 
 /** Na ordem da tela: o foco vai ao primeiro campo com erro. */
-export const signUpFields = ['name', 'email', 'password', 'passwordAgain'] as const
+const signUpFields = ['name', 'email', 'password', 'passwordAgain'] as const
 
 export type SignUpField = (typeof signUpFields)[number]
 export type SignUpValues = Record<SignUpField, string>
+/** Guarda o motivo, e não a frase: a frase muda quando a pessoa mostra ou esconde a senha. */
+export type SignUpProblems = Record<SignUpField, string[]>
 export type SignUpErrors = Partial<Record<SignUpField, string>>
+
+export const noProblems: SignUpProblems = { name: [], email: [], password: [], passwordAgain: [] }
 
 export const MAXIMUM_NAME_LENGTH = 120
 export const MAXIMUM_EMAIL_LENGTH = 254
@@ -28,41 +32,56 @@ const emailMessages: Record<string, string> = {
 }
 
 /** Confere tudo o que dá para saber sem a API. */
-export function checkSignUp(values: SignUpValues): SignUpErrors {
-  return withoutEmpty({
-    name: values.name.trim() === '' ? nameMessages.REQUIRED : undefined,
+export function checkSignUp(values: SignUpValues): SignUpProblems {
+  return {
+    name: values.name.trim() === '' ? ['REQUIRED'] : [],
     email: checkEmail(values.email.trim()),
-    password: checkPassword(values.password),
+    password: findPasswordProblems(values.password),
     passwordAgain: checkPasswordAgain(values),
-  })
+  }
 }
 
-export function checkPassword(password: string): string | undefined {
-  const problems = findPasswordProblems(password)
-  return problems.length > 0 ? describePasswordProblems(problems, password) : undefined
+export function checkPasswordAgain({ password, passwordAgain }: SignUpValues): string[] {
+  if (passwordAgain === '') return ['REQUIRED']
+  return passwordAgain.normalize('NFC') === password.normalize('NFC') ? [] : ['DIFFERENT']
 }
 
-export function checkPasswordAgain({ password, passwordAgain }: SignUpValues): string | undefined {
-  if (passwordAgain === '') return 'Escreva a senha de novo.'
-  const isSame = passwordAgain.normalize('NFC') === password.normalize('NFC')
-  return isSame ? undefined : 'As duas senhas não são iguais.'
-}
-
-/** Transforma os códigos da API em frases. Código desconhecido fica de fora. */
-export function describeRefusal(errors: FieldError[], values: SignUpValues): SignUpErrors {
+/** Separa por campo os códigos da API. Código desconhecido fica de fora. */
+export function readRefusal(errors: FieldError[]): SignUpProblems {
   const codesOf = (field: SignUpField) => errors.filter((error) => error.field === field).map(({ code }) => code)
-  return withoutEmpty({
-    name: nameMessages[codesOf('name')[0] ?? ''],
-    email: emailMessages[codesOf('email')[0] ?? ''],
-    password: describePasswordProblems(codesOf('password'), values.password),
-  })
+  return {
+    ...noProblems,
+    name: codesOf('name').filter((code) => Object.hasOwn(nameMessages, code)),
+    email: codesOf('email').filter((code) => Object.hasOwn(emailMessages, code)),
+    password: codesOf('password').filter(isPasswordProblem),
+  }
 }
 
-function checkEmail(email: string): string | undefined {
-  if (email === '') return emailMessages.REQUIRED
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? undefined : emailMessages.INCOMPLETE
+export function findFirstWithProblem(problems: SignUpProblems): SignUpField | undefined {
+  return signUpFields.find((field) => problems[field].length > 0)
 }
 
-function withoutEmpty(errors: SignUpErrors): SignUpErrors {
-  return Object.fromEntries(Object.entries(errors).filter(([, message]) => message))
+export function describeProblems(
+  problems: SignUpProblems,
+  password: string,
+  isPasswordVisible: boolean,
+): SignUpErrors {
+  return {
+    name: nameMessages[problems.name[0] ?? ''],
+    email: emailMessages[problems.email[0] ?? ''],
+    password: describePasswordProblems(problems.password, password, isPasswordVisible) || undefined,
+    passwordAgain: describePasswordAgain(problems.passwordAgain, isPasswordVisible),
+  }
+}
+
+function describePasswordAgain(problems: string[], isPasswordVisible: boolean): string | undefined {
+  if (problems.length === 0) return undefined
+  if (problems.includes('REQUIRED')) return 'Escreva a senha de novo.'
+  const sentence = 'As duas senhas não são iguais.'
+  return isPasswordVisible ? sentence : `${sentence} Toque em "Mostrar" para comparar.`
+}
+
+function checkEmail(email: string): string[] {
+  if (email === '') return ['REQUIRED']
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? [] : ['INCOMPLETE']
 }

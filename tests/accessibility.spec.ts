@@ -11,6 +11,31 @@ interface PageUnderTest {
   prepare?: (page: Page) => Promise<void>
 }
 
+/** Deixa as regras no estado pedido, com a mensagem de erro se a senha for recusada. */
+async function leavePassword(page: Page, password: string, isVisible: boolean) {
+  await page.getByLabel('Crie uma senha').fill(password)
+  await page.getByLabel('Crie uma senha').press('Tab')
+  if (isVisible) await page.getByRole('button', { name: 'Mostrar a senha' }).click()
+}
+
+const passwordStates = [
+  { state: 'met', password: 'Bola#73fim', word: 'Certo' },
+  { state: 'missing', password: 'bola', word: 'Falta' },
+  { state: 'repeated', password: 'Bola#77fim', word: 'Repetiu' },
+]
+
+const createAccountWithPassword: PageUnderTest[] = passwordStates.flatMap(({ state, password, word }) =>
+  [false, true].map((isVisible) => ({
+    name: `create account with rules ${state} and the password ${isVisible ? 'visible' : 'hidden'}`,
+    path: '/criar-conta',
+    title: 'Criar conta | Jandaira',
+    prepare: async (page: Page) => {
+      await leavePassword(page, password, isVisible)
+      await expect(page.getByText(word, { exact: true }).first()).toBeVisible()
+    },
+  })),
+)
+
 // Toda página nova entra nesta lista, também com os erros na tela.
 const pages: PageUnderTest[] = [
   { name: 'home', path: '/', title: 'Início | Jandaira' },
@@ -33,6 +58,7 @@ const pages: PageUnderTest[] = [
       await expect(page.getByText('Escreva seu nome.')).toBeVisible()
     },
   },
+  ...createAccountWithPassword,
   {
     name: 'create account with the API down',
     path: '/criar-conta',

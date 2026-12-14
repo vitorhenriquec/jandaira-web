@@ -212,6 +212,18 @@ a {
   font: inherit;
 }
 
+.field-row {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* Largura fixa: a linha não pula quando "Mostrar" vira "Esconder". */
+.field-button {
+  flex: none;
+  width: 7rem;
+  padding-inline: var(--space-1);
+}
+
 .field-input[aria-invalid='true'] {
   border: 2px solid var(--red);
 }
@@ -244,8 +256,37 @@ a {
 }
 
 .password-rules ul {
+  display: grid;
+  gap: 0.375rem;
   margin: 0;
-  padding-left: 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.password-rule {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-1);
+}
+
+.password-rule svg {
+  color: var(--muted-text);
+  stroke-width: 2;
+}
+
+.password-rule-state {
+  color: var(--muted-text);
+}
+
+.password-rule-met :is(svg, .password-rule-state) {
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.password-rule-repeated :is(svg, .password-rule-state),
+.field[data-invalid] .password-rule-missing :is(svg, .password-rule-state) {
+  color: var(--red);
+  font-weight: 700;
 }
 
 .cards {

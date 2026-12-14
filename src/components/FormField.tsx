@@ -14,11 +14,22 @@ interface FormFieldProps {
   maxLength?: number
   /** Identificador de outro texto que o leitor de tela lê ao entrar no campo. */
   describedBy?: string
+  /** Botão ao lado do campo. */
+  action?: ReactNode
   children?: ReactNode
 }
 
 /** Campo com nome, ajuda e erro. O React Aria liga os três ao campo, para o leitor de tela. */
-export function FormField({ label, help, error, describedBy, children, type = 'text', ...field }: FormFieldProps) {
+export function FormField({
+  label,
+  help,
+  error,
+  describedBy,
+  action,
+  children,
+  type = 'text',
+  ...field
+}: FormFieldProps) {
   return (
     <TextField
       {...field}
@@ -35,7 +46,16 @@ export function FormField({ label, help, error, describedBy, children, type = 't
           {help}
         </Text>
       )}
-      <Input className="field-input" autoCapitalize={type === 'text' ? 'words' : 'none'} spellCheck={false} />
+      <div className="field-row">
+        <Input
+          className="field-input"
+          // Pelo nome, e não pelo tipo: a senha visível também é do tipo "text".
+          autoCapitalize={field.autoComplete === 'name' ? 'words' : 'none'}
+          autoCorrect="off"
+          spellCheck={false}
+        />
+        {action}
+      </div>
       <FieldError className="error-text">{error}</FieldError>
       {children}
     </TextField>
