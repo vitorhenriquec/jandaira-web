@@ -49,6 +49,12 @@ function SignUpForm() {
   const passwordProblems = problems.password.length > 0 ? problems.password : findPasswordProblems(values.password)
   const passwordType = isPasswordVisible ? 'text' : 'password'
 
+  // Um campo com a senha à mostra é texto comum, e o navegador poderia guardá-lo no aparelho.
+  function hidePasswordAndSubmit(event: FormEvent) {
+    setIsPasswordVisible(false)
+    void submit(event)
+  }
+
   const fieldProps = (name: SignUpField) => ({
     name,
     value: values[name],
@@ -57,7 +63,7 @@ function SignUpForm() {
   })
 
   return (
-    <form ref={form} className="form" noValidate onSubmit={submit}>
+    <form ref={form} className="form" noValidate onSubmit={hidePasswordAndSubmit}>
       <FormField
         {...fieldProps('name')}
         label="Seu nome"

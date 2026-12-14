@@ -368,6 +368,26 @@ test.describe('the eye that shows and hides the password', () => {
     await expect(nameField(page)).toHaveAttribute('autocapitalize', 'words')
   })
 
+  test('the password is hidden before it is sent', async ({ page }) => {
+    const release = api.holdSignUps()
+    await fillForm(page)
+    await showButton(page).click()
+    await submitButton(page).click()
+    await expect(page.getByRole('status')).toHaveText('Criando sua conta…')
+    await expectPasswordsOfType(page, 'password')
+    await expectFormIntact(page)
+    release()
+    await expectSignedIn(page)
+  })
+
+  test('the password is also hidden when the form has an error', async ({ page }) => {
+    await fillForm(page, VALID_PASSWORD, 'Bola#73fin')
+    await showButton(page).click()
+    await passwordAgainField(page).press('Enter')
+    await expectPasswordsOfType(page, 'password')
+    await expect(passwordAgainField(page)).toHaveAccessibleDescription(HIDDEN_DIFFERENCE)
+  })
+
   test('the password is hidden again when the person comes back', async ({ page }) => {
     await showButton(page).click()
     await expectPasswordsOfType(page, 'text')
