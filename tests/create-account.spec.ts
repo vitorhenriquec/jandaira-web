@@ -2,11 +2,19 @@ import { expect, type Page, test } from '@playwright/test'
 import { SimulatedApi } from './support/simulatedApi'
 
 const VALID_PASSWORD = 'Bola#73fim'
+const HIDDEN_REPETITION = 'Toque no olho para ver qual.'
+const HIDDEN_DIFFERENCE = 'As duas senhas não são iguais. Toque no olho para comparar.'
+
+// Só o olho aberto tem pupila, e só a regra certa tem o sinal de visto.
+const PUPIL = 'path[d*="a3 3"]'
+const CHECK_MARK = 'path[d^="M4 11.5"]'
 
 const nameField = (page: Page) => page.getByLabel('Seu nome')
 const emailField = (page: Page) => page.getByLabel('Seu e-mail')
 const passwordField = (page: Page) => page.getByLabel('Crie uma senha')
 const passwordAgainField = (page: Page) => page.getByLabel('Escreva a senha de novo')
+const showButton = (page: Page) => page.getByRole('button', { name: 'Mostrar a senha' })
+const hideButton = (page: Page) => page.getByRole('button', { name: 'Esconder a senha' })
 const submitButton = (page: Page) => page.getByRole('button', { name: 'Criar conta' })
 
 // Com o service worker ativo, alguns pedidos não passariam pela API simulada.
@@ -18,11 +26,44 @@ test.beforeEach(async ({ page }) => {
   api = await SimulatedApi.start(page)
 })
 
+const RULES = [
+  'Pelo menos 10 caracteres',
+  'Uma letra maiúscula, de A a Z',
+  'Uma letra minúscula, de a a z',
+  'Um número, de 0 a 9',
+  'Um sinal, como ! ? @ # ou -',
+  'Nenhum caractere repetido',
+]
+const ALL_MET = ['Certo', 'Certo', 'Certo', 'Certo', 'Certo', 'Certo']
+const rulesOf = (page: Page) => page.locator('#regras-da-senha')
+
+async function expectRules(page: Page, words: string[]) {
+  const items = rulesOf(page).getByRole('listitem')
+  await expect(items).toHaveCount(RULES.length)
+  for (const [index, rule] of RULES.entries()) {
+    await expect(items.nth(index)).toContainText(`${rule} ${words[index]}`)
+    await expect(items.nth(index).locator(CHECK_MARK)).toHaveCount(words[index] === 'Certo' ? 1 : 0)
+  }
+  await expect(items.locator('svg')).toHaveCount(RULES.length)
+}
+
+/** O que falta na senha aparece só na caixa das regras, e nunca em uma frase abaixo do campo. */
+async function expectNoPasswordMessage(page: Page) {
+  const field = page.locator('.field').filter({ has: passwordField(page) })
+  await expect(field.locator('.error-text')).toHaveCount(0)
+}
+
 async function fillForm(page: Page, password = VALID_PASSWORD, passwordAgain = password) {
   await nameField(page).fill('Ana Souza')
   await emailField(page).fill('ana@exemplo.com')
   await passwordField(page).fill(password)
   await passwordAgainField(page).fill(passwordAgain)
+}
+
+/** Na tela alta, a página não rola entre o apontar e o clicar; uma pessoa espera a rolagem, o teste não. */
+async function avoidScrolling(page: Page) {
+  const width = page.viewportSize()?.width ?? 320
+  await page.setViewportSize({ width, height: 1600 })
 }
 
 async function expectFormIntact(page: Page) {
@@ -67,6 +108,17 @@ test.describe('E01-REQ-01: create the account', () => {
     await expect(passwordField(page)).toHaveAccessibleDescription(/A senha precisa ter:.*Pelo menos 10 caracteres/)
   })
 
+  test('says in words that every field is required', async ({ page }) => {
+    await page.goto('/criar-conta')
+    const note = page.getByText('Preencha todos os campos.', { exact: true })
+    await expect(note).toBeVisible()
+    const noteTop = (await note.boundingBox())?.y ?? Infinity
+    expect(noteTop).toBeLessThan((await nameField(page).boundingBox())?.y ?? 0)
+    for (const field of [nameField(page), emailField(page), passwordField(page), passwordAgainField(page)]) {
+      await expect(field).toHaveAttribute('aria-required', 'true')
+    }
+  })
+
   test('asks only for name, e-mail and password', async ({ page }) => {
     await page.goto('/criar-conta')
     const fields = page.locator('input, select, textarea')
@@ -107,7 +159,7 @@ test.describe('E01-REQ-01: create the account', () => {
     await expect(nameField(page)).toHaveAttribute('aria-invalid', 'true')
     await expect(nameField(page)).toHaveAccessibleDescription(/Escreva seu nome\./)
     await expect(emailField(page)).toHaveAccessibleDescription(/Escreva seu e-mail\./)
-    await expect(passwordField(page)).toHaveAccessibleDescription(/Crie uma senha\./)
+    await expect(passwordField(page)).toHaveAccessibleDescription(/Pelo menos 10 caracteres Falta/)
     await expect(passwordAgainField(page)).toHaveAccessibleDescription('Escreva a senha de novo.')
     expect(api.receivedSignUps).toEqual([])
   })
@@ -116,7 +168,8 @@ test.describe('E01-REQ-01: create the account', () => {
     await page.goto('/criar-conta')
     await fillForm(page)
     await emailField(page).fill('ana@exemplo')
-    await submitButton(page).click()
+    // Com o mouse, o Firefox às vezes rola até o e-mail entre o apontar e o clicar, e o clique cai fora do botão.
+    await emailField(page).press('Enter')
 
     await expect(emailField(page)).toBeFocused()
     await expect(emailField(page)).toHaveAccessibleDescription(
@@ -127,26 +180,28 @@ test.describe('E01-REQ-01: create the account', () => {
 })
 
 test.describe('E01-REQ-02 and E01-REQ-03: password rule', () => {
-  const refused = [
-    ['Bola#73', 'Na senha, falta mais 3 caracteres.'],
-    ['bola#73fim', 'Na senha, falta uma letra maiúscula.'],
-    ['BOLA#73FIM', 'Na senha, falta uma letra minúscula.'],
-    ['Bola#sedfi', 'Na senha, falta um número.'],
-    ['Bolas73fim', 'Na senha, falta um sinal.'],
-    ['Bolas 73fi', 'Na senha, falta um sinal.'],
-    ['Bolaé73fim', 'Na senha, falta um sinal.'],
-    ['bolas73fim', 'Na senha, falta uma letra maiúscula e um sinal.'],
-    ['Bola#77fim', 'Há caractere repetido.'],
-  ] as const
+  const refused: [password: string, words: string[]][] = [
+    ['Bola#73', ['Falta', 'Certo', 'Certo', 'Certo', 'Certo', 'Certo']],
+    ['bola#73fim', ['Certo', 'Falta', 'Certo', 'Certo', 'Certo', 'Certo']],
+    ['BOLA#73FIM', ['Certo', 'Certo', 'Falta', 'Certo', 'Certo', 'Certo']],
+    ['Bola#sedfi', ['Certo', 'Certo', 'Certo', 'Falta', 'Certo', 'Certo']],
+    ['Bolas73fim', ['Certo', 'Certo', 'Certo', 'Certo', 'Falta', 'Certo']],
+    ['Bolas 73fi', ['Certo', 'Certo', 'Certo', 'Certo', 'Falta', 'Certo']],
+    ['Bolaé73fim', ['Certo', 'Certo', 'Certo', 'Certo', 'Falta', 'Certo']],
+    ['bolas73fim', ['Certo', 'Falta', 'Certo', 'Certo', 'Falta', 'Certo']],
+    ['Bola#77fim', ['Certo', 'Certo', 'Certo', 'Certo', 'Certo', 'Repetiu']],
+  ]
 
-  for (const [password, message] of refused) {
-    test(`refuses "${password}" saying only what is missing`, async ({ page }) => {
+  for (const [password, words] of refused) {
+    test(`refuses "${password}" and the rules say what is missing`, async ({ page }) => {
       await page.goto('/criar-conta')
       await fillForm(page, password)
       await submitButton(page).click()
 
-      await expect(page.getByText(message, { exact: true })).toBeVisible()
+      await expectRules(page, words)
+      await expectNoPasswordMessage(page)
       await expect(passwordField(page)).toBeFocused()
+      await expect(passwordField(page)).toHaveAttribute('aria-invalid', 'true')
       expect(api.receivedSignUps).toEqual([])
     })
   }
@@ -160,18 +215,292 @@ test.describe('E01-REQ-02 and E01-REQ-03: password rule', () => {
     })
   }
 
-  test('says what is missing when the person leaves the field', async ({ page }) => {
+  test('marks the field, without a message, when the person leaves it', async ({ page }) => {
     await page.goto('/criar-conta')
     await passwordField(page).fill('bola#73fim')
-    await expect(page.getByText('Na senha, falta')).toHaveCount(0)
+    await expect(passwordField(page)).not.toHaveAttribute('aria-invalid', 'true')
     await passwordField(page).press('Tab')
-    await expect(page.getByText('Na senha, falta uma letra maiúscula.', { exact: true })).toBeVisible()
+    await expect(passwordField(page)).toHaveAttribute('aria-invalid', 'true')
+    await expectNoPasswordMessage(page)
+  })
+})
+
+test.describe('E01-REQ-03: the rules change at each letter', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/criar-conta')
+  })
+
+  test('while the person types and erases', async ({ page }) => {
+    await expectRules(page, ['Falta', 'Falta', 'Falta', 'Falta', 'Falta', 'Falta'])
+    await expect(page.locator('.error-text')).toHaveCount(0)
+
+    await passwordField(page).pressSequentially('B')
+    await expectRules(page, ['Falta', 'Certo', 'Falta', 'Falta', 'Falta', 'Certo'])
+    await passwordField(page).pressSequentially('ola#73')
+    await expectRules(page, ['Falta', 'Certo', 'Certo', 'Certo', 'Certo', 'Certo'])
+    await passwordField(page).pressSequentially('fim')
+    await expectRules(page, ALL_MET)
+
+    await passwordField(page).press('Home')
+    await passwordField(page).press('Delete')
+    await expect(passwordField(page)).toHaveValue('ola#73fim')
+    await expectRules(page, ['Falta', 'Falta', 'Certo', 'Certo', 'Certo', 'Certo'])
+    await expect(page.locator('.error-text')).toHaveCount(0)
+  })
+
+  test('also when the password is pasted', async ({ page }) => {
+    await nameField(page).fill('Bola#77fim')
+    await nameField(page).press('ControlOrMeta+a')
+    await nameField(page).press('ControlOrMeta+x')
+    await passwordField(page).press('ControlOrMeta+v')
+    await expect(passwordField(page)).toHaveValue('Bola#77fim')
+    await expectRules(page, ['Certo', 'Certo', 'Certo', 'Certo', 'Certo', 'Repetiu'])
+  })
+
+  test('red for what is missing and green for what is right', async ({ page }) => {
+    const RED = 'rgb(179, 38, 30)'
+    const GREEN = 'rgb(27, 110, 60)'
+    await passwordField(page).fill('Bola#77')
+    for (const [index, color] of [RED, GREEN, GREEN, GREEN, GREEN, RED].entries()) {
+      const rule = rulesOf(page).getByRole('listitem').nth(index)
+      await expect(rule.locator('svg')).toHaveCSS('color', color)
+      await expect(rule.locator('.password-rule-state')).toHaveCSS('color', color)
+    }
+  })
+
+  test('INV-2: tied to the field and never announced at each letter', async ({ page }) => {
+    await passwordField(page).pressSequentially('Bola#77')
+    await expect(passwordField(page)).toHaveAccessibleDescription(
+      /Pelo menos 10 caracteres Falta.*Uma letra maiúscula, de A a Z Certo.*Nenhum caractere repetido Repetiu/,
+    )
+    const liveRegion = page.locator('[aria-live], [role="status"], [role="alert"], [role="log"], output')
+    await expect(liveRegion.filter({ has: rulesOf(page) })).toHaveCount(0)
+    await expect(rulesOf(page).locator('[aria-live], [role="status"], [role="alert"], [role="log"], output')).toHaveCount(0)
+  })
+})
+
+test.describe('E01-REQ-03: the repeated character', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/criar-conta')
+  })
+
+  test('is named only while the password is visible', async ({ page }) => {
+    await passwordField(page).fill('Bola#77fim')
+    await passwordField(page).press('Tab')
+    await expect(page.getByText(HIDDEN_REPETITION, { exact: true })).toBeVisible()
+    await expect(page.locator('body')).not.toContainText('7')
+    await expect(passwordField(page)).not.toHaveAccessibleDescription(/7/)
+    expect(await page.locator('[aria-label*="7"], [title*="7"]').count()).toBe(0)
+
+    await showButton(page).click()
+    await expect(page.getByText('Você repetiu: 7', { exact: true })).toBeVisible()
+    await expect(page.getByText(HIDDEN_REPETITION)).toHaveCount(0)
+
+    await hideButton(page).click()
+    await expect(page.getByText(HIDDEN_REPETITION, { exact: true })).toBeVisible()
+    await expect(page.getByText('Você repetiu')).toHaveCount(0)
+  })
+
+  for (const [password, message] of [
+    ['Boola#77fi', 'Você repetiu: o 7'],
+    ['Bo la #73f', 'Você repetiu: espaço'],
+  ] as const) {
+    test(`"${password}" says "${message}"`, async ({ page }) => {
+      await showButton(page).click()
+      await passwordField(page).fill(password)
+      await passwordField(page).press('Tab')
+      await expect(page.getByText(message, { exact: true })).toBeVisible()
+    })
+  }
+
+  test('found only by the API stays in the rules, without an empty explanation', async ({ page }) => {
+    const refused = ['Certo', 'Certo', 'Certo', 'Certo', 'Certo', 'Repetiu']
+    api.refuseSignUps(422, [{ field: 'password', code: 'REPEATED_CHARACTER' }])
+    await fillForm(page)
+    await submitButton(page).click()
+    await expectRules(page, refused)
+    await expect(page.locator('.password-rule-hint')).toHaveCount(0)
+
+    await showButton(page).click()
+    await expect(hideButton(page)).toBeFocused()
+    await expectRules(page, refused)
+    await expect(passwordField(page)).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.locator('.password-rule-hint')).toHaveCount(0)
+  })
+})
+
+test.describe('the eye that shows and hides the password', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/criar-conta')
+  })
+
+  async function expectPasswordsOfType(page: Page, type: 'text' | 'password') {
+    await expect(passwordField(page)).toHaveAttribute('type', type)
+    await expect(passwordAgainField(page)).toHaveAttribute('type', type)
+  }
+
+  test('show and hide the two passwords together, and send nothing', async ({ page }) => {
+    await fillForm(page)
+    await expectPasswordsOfType(page, 'password')
+    await expect(showButton(page).locator(PUPIL)).toHaveCount(0)
+
+    await showButton(page).click()
+    await expectPasswordsOfType(page, 'text')
+    await expect(hideButton(page).locator(PUPIL)).toHaveCount(1)
+    await expectFormIntact(page)
+
+    await hideButton(page).click()
+    await expectPasswordsOfType(page, 'password')
+    await expectFormIntact(page)
+    expect(api.receivedSignUps).toEqual([])
+  })
+
+  test('is explained when the mouse is over it', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Tela de toque não tem mouse')
+    const tooltip = page.locator('.tooltip')
+    await expect(tooltip).toBeHidden()
+    await showButton(page).hover()
+    await expect(tooltip).toBeVisible()
+    await expect(tooltip).toHaveText('Mostrar a senha')
+
+    await showButton(page).click()
+    await expect(tooltip).toHaveText('Esconder a senha')
+    await nameField(page).hover()
+    await expect(tooltip).toBeHidden()
+  })
+
+  test('is explained when the keyboard reaches it, without covering the label', async ({ page }) => {
+    await passwordField(page).focus()
+    await page.keyboard.press('Tab')
+    const tooltip = page.locator('.tooltip')
+    const labelEnd = await page.getByText('Crie uma senha', { exact: true }).evaluate((element) => {
+      const text = document.createRange()
+      text.selectNodeContents(element)
+      return text.getBoundingClientRect().right
+    })
+    for (const name of ['Mostrar a senha', 'Esconder a senha']) {
+      await expect(tooltip).toBeVisible()
+      await expect(tooltip).toHaveText(name)
+      expect((await tooltip.boundingBox())?.x).toBeGreaterThan(labelEnd)
+      await page.keyboard.press('Space')
+    }
+  })
+
+  test('has an explanation that Esc closes, and that comes back', async ({ page, isMobile }) => {
+    const tooltip = page.locator('.tooltip')
+    await passwordField(page).focus()
+    await page.keyboard.press('Tab')
+    await expect(tooltip).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(tooltip).toBeHidden()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await expect(tooltip).toBeVisible()
+    if (isMobile) return
+
+    await nameField(page).focus()
+    await showButton(page).hover()
+    await expect(tooltip).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(tooltip).toBeHidden()
+  })
+
+  test('is inside the field, and a long password does not go under it', async ({ page }) => {
+    const field = await passwordField(page).boundingBox()
+    const eye = await showButton(page).boundingBox()
+    if (!field || !eye) throw new Error('O campo e o olho precisam estar na tela')
+    expect(eye.width).toBeGreaterThanOrEqual(44)
+    expect(eye.x).toBeGreaterThan(field.x)
+    expect(eye.x + eye.width).toBeLessThanOrEqual(field.x + field.width)
+    expect(eye.y).toBeGreaterThanOrEqual(field.y)
+    expect(eye.y + eye.height).toBeLessThanOrEqual(field.y + field.height)
+    const padding = await passwordField(page).evaluate((input) => parseFloat(getComputedStyle(input).paddingRight))
+    expect(padding).toBeGreaterThanOrEqual(eye.width)
+  })
+
+  test('work on the first touch, even when an error appears', async ({ page }) => {
+    await avoidScrolling(page)
+    await fillForm(page, VALID_PASSWORD, 'Bola#73fin')
+    await expect(page.locator('.error-text')).toHaveCount(0)
+    await showButton(page).hover()
+    await page.mouse.down()
+    await expect(page.locator('.error-text')).toBeVisible()
+    await page.mouse.up()
+    await expectPasswordsOfType(page, 'text')
+  })
+
+  test('work on the first touch with a password that breaks the rule', async ({ page, isMobile }) => {
+    await avoidScrolling(page)
+    await passwordField(page).fill('bola#73fim')
+    if (isMobile) await showButton(page).tap()
+    else await showButton(page).click()
+    await expectPasswordsOfType(page, 'text')
+    await expect(passwordField(page)).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  test('change the message about different passwords', async ({ page }) => {
+    await fillForm(page, VALID_PASSWORD, 'Bola#73fin')
+    await submitButton(page).click()
+    await expect(passwordAgainField(page)).toHaveAccessibleDescription(HIDDEN_DIFFERENCE)
+    await showButton(page).click()
+    await expect(passwordAgainField(page)).toHaveAccessibleDescription('As duas senhas não são iguais.')
+    await hideButton(page).click()
+    await expect(passwordAgainField(page)).toHaveAccessibleDescription(HIDDEN_DIFFERENCE)
+    expect(api.receivedSignUps).toEqual([])
+  })
+
+  test('do not let the phone keyboard change the visible password', async ({ page }) => {
+    await showButton(page).click()
+    for (const field of [passwordField(page), passwordAgainField(page)]) {
+      await expect(field).toHaveAttribute('autocapitalize', 'none')
+      await expect(field).toHaveAttribute('autocorrect', 'off')
+      await expect(field).toHaveAttribute('spellcheck', 'false')
+    }
+    await expect(nameField(page)).toHaveAttribute('autocapitalize', 'words')
+  })
+
+  test('the password is already hidden when the sending starts', async ({ page }) => {
+    await page.evaluate(() => {
+      const realFetch = window.fetch
+      window.fetch = (...request) => {
+        const fields = [...document.querySelectorAll<HTMLInputElement>('input[autocomplete="new-password"]')]
+        if (fields.length > 0) document.title = fields.map(({ type }) => type).join(' ')
+        return realFetch(...request)
+      }
+    })
+    const release = api.holdSignUps()
+    await fillForm(page)
+    await showButton(page).click()
+    await submitButton(page).click()
+    await expect(page.getByRole('status')).toHaveText('Criando sua conta…')
+    await expect(page).toHaveTitle('password password')
+    await expectFormIntact(page)
+    release()
+    await expectSignedIn(page)
+  })
+
+  test('the password is also hidden when the form has an error', async ({ page }) => {
+    await fillForm(page, VALID_PASSWORD, 'Bola#73fin')
+    await showButton(page).click()
+    await passwordAgainField(page).press('Enter')
+    await expectPasswordsOfType(page, 'password')
+    await expect(passwordAgainField(page)).toHaveAccessibleDescription(HIDDEN_DIFFERENCE)
+  })
+
+  test('the password is hidden again when the person comes back', async ({ page }) => {
+    await showButton(page).click()
+    await expectPasswordsOfType(page, 'text')
+    await page.getByRole('link', { name: /^Jandaira/ }).click()
+    await expect(page).toHaveURL('/')
+    await page.getByRole('banner').getByRole('link', { name: 'Criar conta' }).click()
+    await expectPasswordsOfType(page, 'password')
+    await expect(showButton(page)).toBeVisible()
   })
 })
 
 test.describe('E01-REQ-30: the password twice', () => {
   for (const [passwordAgain, message] of [
-    ['Bola#73fin', 'As duas senhas não são iguais.'],
+    ['Bola#73fin', HIDDEN_DIFFERENCE],
     ['', 'Escreva a senha de novo.'],
   ] as const) {
     test(`refuses "${passwordAgain}" as the second password`, async ({ page }) => {
@@ -208,7 +537,15 @@ test('shows in words what only the API refused', async ({ page }) => {
 
   await expect(nameField(page)).toBeFocused()
   await expect(nameField(page)).toHaveAccessibleDescription(/Há um caractere que não podemos guardar\./)
-  await expect(passwordField(page)).toHaveAccessibleDescription(/Na senha, falta um sinal\./)
+  await expect(passwordField(page)).toHaveAccessibleDescription(/Um sinal, como ! \? @ # ou - Falta/)
+})
+
+test('says that it could not go on when the API refuses with an unknown code', async ({ page }) => {
+  api.refuseSignUps(422, [{ field: 'password', code: 'A_NEW_CODE' }])
+  await page.goto('/criar-conta')
+  await fillForm(page)
+  await submitButton(page).click()
+  await expect(page.getByRole('alert')).toContainText('Não conseguimos falar com a Jandaira.')
 })
 
 test.describe('E01-REQ-08: nothing typed is lost', () => {
@@ -278,28 +615,38 @@ test('sends only once, even with several clicks', async ({ page }) => {
 })
 
 test('the button does not run away from the pointer', async ({ page }) => {
+  await avoidScrolling(page)
   await page.goto('/criar-conta')
   await fillForm(page)
-  // A senha fica por último: o erro dela só aparece quando o campo perde o foco.
-  await passwordField(page).fill('bola#73fim')
-  await expect(page.getByText('Na senha, falta')).toHaveCount(0)
-  await submitButton(page).scrollIntoViewIfNeeded()
+  // A segunda senha fica por último: o erro dela só aparece quando o campo perde o foco.
+  await passwordAgainField(page).fill('Bola#73fin')
+  await expect(page.locator('.error-text')).toHaveCount(0)
   const before = await submitButton(page).boundingBox()
   await submitButton(page).hover()
   await page.mouse.down()
   expect(await submitButton(page).boundingBox()).toEqual(before)
   await page.mouse.up()
-  await expect(page.getByText('Na senha, falta uma letra maiúscula.')).toBeVisible()
+  await expect(page.getByText(HIDDEN_DIFFERENCE)).toBeVisible()
 })
 
 test.describe('INV-2: only the keyboard', () => {
   test('completes the sign-up', async ({ page }) => {
     await page.goto('/criar-conta')
     await page.getByRole('link', { name: /^Jandaira/ }).focus()
-    for (const text of ['Ana Souza', 'ana@exemplo.com', VALID_PASSWORD, VALID_PASSWORD]) {
+    for (const text of ['Ana Souza', 'ana@exemplo.com', VALID_PASSWORD]) {
       await page.keyboard.press('Tab')
       await page.keyboard.type(text)
     }
+    await page.keyboard.press('Tab')
+    await expect(showButton(page)).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect(hideButton(page)).toBeFocused()
+    await expect(passwordField(page)).toHaveAttribute('type', 'text')
+    await page.keyboard.press('Enter')
+    await expect(showButton(page)).toBeFocused()
+    await expect(passwordField(page)).toHaveAttribute('type', 'password')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type(VALID_PASSWORD)
     await page.keyboard.press('Tab')
     await expect(submitButton(page)).toBeFocused()
     await page.keyboard.press('Space')

@@ -10,22 +10,36 @@ interface FormFieldProps {
   onChange: (value: string) => void
   onBlur?: () => void
   error?: string
+  /** Para o campo que mostra o erro em outro lugar, e não na frase abaixo dele. */
+  isInvalid?: boolean
   help?: string
   maxLength?: number
   /** Identificador de outro texto que o leitor de tela lê ao entrar no campo. */
   describedBy?: string
+  /** Botão dentro do campo, no fim dele. */
+  action?: ReactNode
   children?: ReactNode
 }
 
 /** Campo com nome, ajuda e erro. O React Aria liga os três ao campo, para o leitor de tela. */
-export function FormField({ label, help, error, describedBy, children, type = 'text', ...field }: FormFieldProps) {
+export function FormField({
+  label,
+  help,
+  error,
+  isInvalid = error !== undefined,
+  describedBy,
+  action,
+  children,
+  type = 'text',
+  ...field
+}: FormFieldProps) {
   return (
     <TextField
       {...field}
       type={type}
       className="field"
       aria-describedby={describedBy}
-      isInvalid={error !== undefined}
+      isInvalid={isInvalid}
       isRequired
       validationBehavior="aria"
     >
@@ -35,8 +49,17 @@ export function FormField({ label, help, error, describedBy, children, type = 't
           {help}
         </Text>
       )}
-      <Input className="field-input" autoCapitalize={type === 'text' ? 'words' : 'none'} spellCheck={false} />
-      <FieldError className="error-text">{error}</FieldError>
+      <div className="field-row">
+        <Input
+          className="field-input"
+          // Pelo nome, e não pelo tipo: a senha visível também é do tipo "text".
+          autoCapitalize={field.autoComplete === 'name' ? 'words' : 'none'}
+          autoCorrect="off"
+          spellCheck={false}
+        />
+        {action}
+      </div>
+      {error && <FieldError className="error-text">{error}</FieldError>}
       {children}
     </TextField>
   )
