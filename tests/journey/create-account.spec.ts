@@ -1,19 +1,5 @@
-import { randomUUID } from 'node:crypto'
-import { expect, type Page, test } from '@playwright/test'
-
-// ".invalid" nunca é um endereço de verdade. O README ensina a apagar estas contas.
-const newEmail = () => `jornada-${randomUUID()}@jandaira.invalid`
-const PASSWORD = 'Bola#73fim'
-
-async function signUp(page: Page, name: string, email: string) {
-  await page.goto('/')
-  await page.getByRole('banner').getByRole('link', { name: 'Criar conta' }).click()
-  await page.getByLabel('Seu nome').fill(name)
-  await page.getByLabel('Seu e-mail').fill(email)
-  await page.getByLabel('Crie uma senha').fill(PASSWORD)
-  await page.getByLabel('Escreva a senha de novo').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Criar conta' }).click()
-}
+import { expect, test } from '@playwright/test'
+import { newEmail, signUp } from '../support/realAccount'
 
 test('Ana creates the account and sees "Minhas aulas" with her name', async ({ page, context }) => {
   const consoleErrors: string[] = []

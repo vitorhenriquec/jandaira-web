@@ -8,7 +8,7 @@ interface PageUnderTest {
   title: string
   signedInAs?: string
   isApiDown?: boolean
-  prepare?: (page: Page) => Promise<void>
+  prepare?: (page: Page, api: SimulatedApi) => Promise<void>
 }
 
 /** Deixa as regras no estado pedido. */
@@ -88,17 +88,47 @@ const pages: PageUnderTest[] = [
     isApiDown: true,
     prepare: (page) => expect(page.getByRole('alert')).toBeVisible(),
   },
+  {
+    name: 'my lessons after failing to sign out without internet',
+    path: '/minhas-aulas',
+    title: 'Minhas aulas | Jandaira',
+    signedInAs: 'Ana Souza',
+    prepare: async (page, api) => {
+      await expect(page.getByText('Você entrou como')).toBeVisible()
+      await api.setOffline(true)
+      await page.getByRole('button', { name: 'Sair' }).click()
+      await expect(page.getByRole('alert')).toContainText('Não deu para sair, porque a internet caiu.')
+    },
+  },
+  {
+    name: 'my lessons after failing to sign out with the API down',
+    path: '/minhas-aulas',
+    title: 'Minhas aulas | Jandaira',
+    signedInAs: 'Ana Souza',
+    prepare: async (page, api) => {
+      await expect(page.getByText('Você entrou como')).toBeVisible()
+      api.goDown()
+      await page.getByRole('button', { name: 'Sair' }).click()
+      await expect(page.getByRole('alert')).toContainText('Não conseguimos falar com a Jandaira.')
+    },
+  },
+  {
+    name: 'signed out',
+    path: '/voce-saiu',
+    title: 'Você saiu | Jandaira',
+    prepare: (page) => expect(page.getByRole('heading', { name: 'Você saiu da Jandaira' })).toBeVisible(),
+  },
 ]
 
 for (const { name, path, title, signedInAs, isApiDown, prepare } of pages) {
   test.describe(name, () => {
-    test.beforeEach(async ({ page }) => {
-      const api = await SimulatedApi.start(page)
+    test.beforeEach(async ({ page, context }) => {
+      const api = await SimulatedApi.start(context)
       if (signedInAs) api.openAccount(signedInAs)
       if (isApiDown) api.goDown()
       await page.goto(path)
       await expect(page).toHaveTitle(title)
-      await prepare?.(page)
+      await prepare?.(page, api)
     })
 
     test('has no WCAG 2.2 A or AA violation', async ({ page }) => {

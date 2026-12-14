@@ -1,29 +1,39 @@
-import type { Page, Route } from '@playwright/test'
+import type { BrowserContext, Route } from '@playwright/test'
 import type { CreateAccountRequest, Session } from '../../src/api/accounts'
 import type { components } from '../../src/api/schema'
 
 type Problem = components['schemas']['Problem']
 
-/** Faz o papel da API nos testes, com os tipos gerados do OpenAPI. A CI não tem a API real. */
+/** Faz o papel da API em todas as abas do navegador, com os tipos gerados do OpenAPI. A CI não tem a API real. */
 export class SimulatedApi {
   readonly receivedSignUps: CreateAccountRequest[] = []
   readonly receivedHeaders: Record<string, string>[] = []
+  readonly receivedSignOuts: Record<string, string>[] = []
   private session: Session | null = null
   private answerSignUp: (route: Route) => Promise<void> = (route) => this.createAccount(route)
+  private answerSignOut: (route: Route) => Promise<void> = (route) => this.closeAccount(route)
+  private readReleased = Promise.resolve()
   private isDown = false
   private isOffline = false
 
-  private constructor(private readonly page: Page) {}
+  private constructor(private readonly context: BrowserContext) {}
 
-  static async start(page: Page): Promise<SimulatedApi> {
-    const api = new SimulatedApi(page)
-    await page.route('**/api/v1/session', (route) => api.answerSession(route))
-    await page.route('**/api/v1/accounts', (route) => api.receiveSignUp(route))
+  static async start(context: BrowserContext): Promise<SimulatedApi> {
+    const api = new SimulatedApi(context)
+    await context.route('**/api/v1/session', (route) =>
+      route.request().method() === 'DELETE' ? api.receiveSignOut(route) : api.answerSession(route),
+    )
+    await context.route('**/api/v1/accounts', (route) => api.receiveSignUp(route))
     return api
   }
 
   openAccount(accountName: string) {
     this.session = { accountName }
+  }
+
+  /** A sessão acaba no servidor, e nenhuma aba fica sabendo. */
+  endSession() {
+    this.session = null
   }
 
   /** O Caddy responde assim, em texto puro, quando a API está desligada. */
@@ -38,7 +48,7 @@ export class SimulatedApi {
   /** O Playwright atende o pedido antes de olhar a rede, então a falta dela precisa ser dita nos dois lugares. */
   async setOffline(isOffline: boolean) {
     this.isOffline = isOffline
-    await this.page.context().setOffline(isOffline)
+    await this.context.setOffline(isOffline)
   }
 
   /** Recusa os cadastros, como a API faz com um e-mail que já tem conta ou um campo ruim. */
@@ -50,15 +60,42 @@ export class SimulatedApi {
 
   /** Segura as respostas até a função devolvida ser chamada. */
   holdSignUps(): () => void {
-    let release = () => {}
-    const released = new Promise<void>((resolve) => {
-      release = resolve
-    })
+    const { released, release } = createGate()
     this.answerSignUp = async (route) => {
       await released
       await this.createAccount(route)
     }
     return release
+  }
+
+  /** A conta é criada na hora, mas a resposta só chega depois. */
+  delaySignUpAnswers(): () => void {
+    const { released, release } = createGate()
+    this.answerSignUp = (route) => this.createAccount(route, released)
+    return release
+  }
+
+  holdSignOuts(): () => void {
+    const { released, release } = createGate()
+    this.answerSignOut = async (route) => {
+      await released
+      await this.closeAccount(route)
+    }
+    return release
+  }
+
+  /** Cada resposta guarda quem estava com a conta aberta na hora do pedido, mas só chega depois. */
+  delaySessionAnswers(): () => void {
+    const { released, release } = createGate()
+    this.readReleased = released
+    return () => {
+      this.readReleased = Promise.resolve()
+      release()
+    }
+  }
+
+  neverAnswerSignOuts() {
+    this.answerSignOut = () => new Promise(() => {})
   }
 
   neverAnswerSignUps() {
@@ -72,15 +109,30 @@ export class SimulatedApi {
     await this.answerSignUp(route)
   }
 
-  private async createAccount(route: Route) {
+  private async receiveSignOut(route: Route) {
+    this.receivedSignOuts.push(route.request().headers())
+    if (await this.isOutOfReach(route)) return
+    await this.answerSignOut(route)
+  }
+
+  private async createAccount(route: Route, released = Promise.resolve()) {
     const { name } = route.request().postDataJSON() as CreateAccountRequest
-    this.openAccount(name.trim())
-    await route.fulfill({ status: 201, json: this.session })
+    const session = { accountName: name.trim() }
+    this.session = session
+    await released
+    await route.fulfill({ status: 201, json: session })
+  }
+
+  private async closeAccount(route: Route) {
+    this.endSession()
+    await route.fulfill({ status: 204 })
   }
 
   private async answerSession(route: Route) {
     if (await this.isOutOfReach(route)) return
-    await (this.session ? route.fulfill({ json: this.session }) : route.fulfill({ status: 204 }))
+    const session = this.session
+    await this.readReleased
+    await (session ? route.fulfill({ json: session }) : route.fulfill({ status: 204 }))
   }
 
   private async isOutOfReach(route: Route): Promise<boolean> {
@@ -96,4 +148,13 @@ export class SimulatedApi {
     })
     return true
   }
+}
+
+/** Uma promessa que só termina quando a função devolvida com ela é chamada. */
+function createGate(): { released: Promise<void>; release: () => void } {
+  let release = () => {}
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { released, release }
 }

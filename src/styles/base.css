@@ -117,6 +117,22 @@ a {
   gap: var(--space-1) var(--space-2);
 }
 
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.sign-out-notice p {
+  margin: var(--space-2) 0 0;
+  font-weight: 700;
+}
+
+/* Sem aviso, a área não ocupa espaço. */
+.sign-out-notice p:empty {
+  margin: 0;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;

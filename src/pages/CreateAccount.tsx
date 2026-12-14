@@ -30,13 +30,14 @@ const SERVER_MESSAGE =
 const emptyForm: SignUpValues = { name: '', email: '', password: '', passwordAgain: '' }
 
 export function CreateAccount() {
-  const { session } = useSession()
+  const { session, forgetCount } = useSession()
   if (session.status === 'open') return <Navigate to="/minhas-aulas" replace />
   return (
     <div className="narrow">
       <title>Criar conta | Jandaira</title>
       <h1>Criar conta</h1>
-      <SignUpForm />
+      {/* Outra chave, outro formulário: o que estava escrito some junto com a conta. */}
+      <SignUpForm key={forgetCount} />
     </div>
   )
 }
@@ -136,7 +137,7 @@ function keepFieldFocused(event: MouseEvent) {
 }
 
 function useSignUp() {
-  const { openSession } = useSession()
+  const { openSession, refreshSession } = useSession()
   const [values, setValues] = useState(emptyForm)
   const [problems, setProblems] = useState(noProblems)
   const [failure, setFailure] = useState<string>()
@@ -175,7 +176,10 @@ function useSignUp() {
     setIsSending(true)
     try {
       const { name, email, password } = values
-      openSession(await createAccount({ name, email, password }))
+      const session = await createAccount({ name, email, password })
+      // Se o formulário sumiu durante o envio, a pessoa pode já ter saído em outra aba: só a API sabe.
+      if (form.current) openSession(session)
+      else await refreshSession()
     } catch (error) {
       showFailure(error)
     } finally {
