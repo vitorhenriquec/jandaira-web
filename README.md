@@ -11,12 +11,12 @@ Suba antes os serviços, na pasta `../jandaira-infra`, com `./scripts/iniciar.sh
 ```sh
 docker compose up -d --build --wait   # site em http://localhost:8080, pelo Caddy da infra
 docker compose run --rm --build tests # testes no navegador, sobre a imagem recém-construída
-docker compose run --rm journey       # cria contas de verdade e sai delas, com a API real e por HTTPS
+docker compose run --rm journey       # cria contas de verdade, sai e entra de novo, com a API real e por HTTPS
 docker compose run --rm api-types     # refaz src/api/schema.ts a partir da API ligada
 docker compose up dev                 # tela que se atualiza sozinha, em http://localhost:5173
 ```
 
-O modo `dev` não alcança a API, então criar conta ali sempre falha; para isso, use o endereço HTTPS de [HTTPS na sua máquina](#https-na-sua-máquina).
+O modo `dev` não alcança a API, então criar conta e entrar ali sempre falham; para isso, use o endereço HTTPS de [HTTPS na sua máquina](#https-na-sua-máquina).
 
 `tests` confere os tipos, as regras (Vitest) e as telas no navegador (Playwright), com uma API simulada. O arquivo `src/api/schema.ts` é gerado: não o edite à mão.
 

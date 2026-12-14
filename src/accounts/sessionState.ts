@@ -1,0 +1,26 @@
+import type { Session } from '../api/accounts'
+
+export type SessionState =
+  | { status: 'loading' }
+  // O identificador diz se a conta é a mesma: duas pessoas podem ter o mesmo nome.
+  | { status: 'open'; accountId: string; accountName: string }
+  | { status: 'closed' }
+  // A conta que estava aberta nesta aba fechou, por um toque em "Sair" ou porque outra pessoa entrou.
+  | { status: 'signed-out' }
+  // Não deu para perguntar à API, então não sabemos se há conta aberta.
+  | { status: 'unavailable' }
+
+/** Nulo quando nenhuma conta está aberta neste navegador. */
+export type SessionAnswer = Session | null | 'unavailable'
+
+export function openState({ accountId, accountName }: Session): SessionState {
+  return { status: 'open', accountId, accountName }
+}
+
+/** Uma aba com conta aberta nunca troca de pessoa em silêncio: se a conta não é mais a mesma, ela saiu. */
+export function stateAfterAnswer(previous: SessionState, answer: SessionAnswer): SessionState {
+  // Uma falha passageira não apaga o que já sabíamos.
+  if (answer === 'unavailable') return previous.status === 'loading' ? { status: 'unavailable' } : previous
+  if (previous.status === 'open' && previous.accountId !== answer?.accountId) return { status: 'signed-out' }
+  return answer ? openState(answer) : { status: 'closed' }
+}

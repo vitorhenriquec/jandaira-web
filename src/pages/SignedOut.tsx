@@ -11,9 +11,9 @@ export function SignedOut() {
     <section className="intro">
       <title>Você saiu | Jandaira</title>
       <h1>Você saiu da Jandaira</h1>
-      <p>Suas aulas não ficaram guardadas neste aparelho.</p>
-      <Link className="button" to="/">
-        Voltar para o início
+      <p>Suas aulas não ficaram guardadas neste aparelho. Para vê-las, entre de novo.</p>
+      <Link className="button" to="/entrar">
+        Entrar
       </Link>
     </section>
   )

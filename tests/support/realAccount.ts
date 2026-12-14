@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto'
-import type { Page } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 
-const PASSWORD = 'Bola#73fim'
+export const PASSWORD = 'Bola#73fim'
 
 /** ".invalid" nunca é um endereço de verdade. O README ensina a apagar estas contas. */
 export const newEmail = () => `jornada-${randomUUID()}@jandaira.invalid`
+
+/** Preenche e envia "Entrar", que já precisa estar na tela. */
+export async function signIn(page: Page, email: string, password = PASSWORD) {
+  await page.getByLabel('Seu e-mail').fill(email)
+  await page.getByLabel('Sua senha').fill(password)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+}
 
 /** Cria uma conta de verdade, pela tela, a partir da página inicial. */
 export async function signUp(page: Page, name: string, email: string) {
@@ -15,4 +22,12 @@ export async function signUp(page: Page, name: string, email: string) {
   await page.getByLabel('Crie uma senha').fill(PASSWORD)
   await page.getByLabel('Escreva a senha de novo').fill(PASSWORD)
   await page.getByRole('button', { name: 'Criar conta' }).click()
+}
+
+const SESSION_COOKIE = '__Host-jandaira-session'
+
+export async function readSessionCode(context: BrowserContext): Promise<string> {
+  const cookie = (await context.cookies()).find(({ name }) => name === SESSION_COOKIE)
+  if (!cookie) throw new Error('A conta precisa estar aberta')
+  return cookie.value
 }

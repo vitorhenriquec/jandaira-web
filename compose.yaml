@@ -42,7 +42,7 @@ services:
     ipc: host
     volumes: [".:/app", "test-node-modules:/app/node_modules"]
 
-  # Cria contas de verdade e sai delas, por HTTPS. Precisa de jandaira-infra, da API e do web ligados.
+  # Cria contas de verdade, sai e entra de novo, por HTTPS. Precisa de jandaira-infra, da API e do web ligados.
   journey:
     profiles: [journey]
     image: mcr.microsoft.com/playwright:v1.66.0-noble

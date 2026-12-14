@@ -1,14 +1,15 @@
-import { type FormEvent, type MouseEvent, useRef, useState } from 'react'
+import { type FormEvent, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Navigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
+import { MAXIMUM_EMAIL_LENGTH } from '../accounts/emailCheck'
 import { findPasswordProblems } from '../accounts/passwordRule'
+import { describeSendingFailure } from '../accounts/sendingFailure'
 import { useSession } from '../accounts/SessionProvider'
 import {
   checkPasswordAgain,
   checkSignUp,
   describeProblems,
   findFirstWithProblem,
-  MAXIMUM_EMAIL_LENGTH,
   MAXIMUM_NAME_LENGTH,
   noProblems,
   readRefusal,
@@ -21,11 +22,7 @@ import { ApiFailure } from '../api/client'
 import { FormField } from '../components/FormField'
 import { PasswordRules } from '../components/PasswordRules'
 import { PasswordVisibilityButton } from '../components/PasswordVisibilityButton'
-
-const OFFLINE_MESSAGE =
-  'Sem internet, não dá para continuar. O que você escreveu está aqui. Tente de novo quando a internet voltar.'
-const SERVER_MESSAGE =
-  'Não conseguimos falar com a Jandaira. O que você escreveu está aqui. Tente de novo em alguns minutos.'
+import { SubmitButton } from '../components/SubmitButton'
 
 const emptyForm: SignUpValues = { name: '', email: '', password: '', passwordAgain: '' }
 
@@ -87,7 +84,9 @@ function SignUpForm() {
         type="email"
         autoComplete="email"
         maxLength={MAXIMUM_EMAIL_LENGTH}
-      />
+      >
+        {problems.email.includes('ALREADY_USED') && <SignInWithEmailButton email={values.email} />}
+      </FormField>
       <FormField
         {...fieldProps('password')}
         label="Crie uma senha"
@@ -118,9 +117,7 @@ function SignUpForm() {
         onBlur={() => values.passwordAgain && showProblems('passwordAgain', checkPasswordAgain(values))}
       />
       <div role="alert">{failure && <p className="error-text">{failure}</p>}</div>
-      <button type="submit" className="button" onMouseDown={keepFieldFocused}>
-        Criar conta
-      </button>
+      <SubmitButton>Criar conta</SubmitButton>
       <p role="status" className="form-status">
         {isSending && 'Criando sua conta…'}
       </p>
@@ -128,16 +125,24 @@ function SignUpForm() {
   )
 }
 
-/**
- * No clique, o campo perderia o foco, um erro apareceria acima do botão e ele fugiria do ponteiro
- * antes de o clique terminar.
- */
-function keepFieldFocused(event: MouseEvent) {
-  event.preventDefault()
+function SignInWithEmailButton({ email }: { email: string }) {
+  const { rememberEmail } = useSession()
+  const navigate = useNavigate()
+
+  function openSignIn() {
+    rememberEmail(email.trim())
+    navigate('/entrar')
+  }
+
+  return (
+    <button type="button" className="button button-secondary field-follow-up" onClick={openSignIn}>
+      Entrar com este e-mail
+    </button>
+  )
 }
 
 function useSignUp() {
-  const { openSession, refreshSession } = useSession()
+  const { receiveSession } = useSession()
   const [values, setValues] = useState(emptyForm)
   const [problems, setProblems] = useState(noProblems)
   const [failure, setFailure] = useState<string>()
@@ -168,7 +173,7 @@ function useSignUp() {
     const refusal = readRefusal(error.fieldErrors)
     const first = findFirstWithProblem(refusal)
     if (first) return showAllAndFocusFirst(refusal, first)
-    setFailure(error.reason === 'offline' ? OFFLINE_MESSAGE : SERVER_MESSAGE)
+    setFailure(describeSendingFailure(error))
   }
 
   async function sendToApi() {
@@ -177,9 +182,7 @@ function useSignUp() {
     try {
       const { name, email, password } = values
       const session = await createAccount({ name, email, password })
-      // Se o formulário sumiu durante o envio, a pessoa pode já ter saído em outra aba: só a API sabe.
-      if (form.current) openSession(session)
-      else await refreshSession()
+      await receiveSession(session, form.current !== null)
     } catch (error) {
       showFailure(error)
     } finally {

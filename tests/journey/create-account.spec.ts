@@ -44,9 +44,9 @@ test('the same e-mail does not create another account', async ({ page, browser }
   await anotherBrowser.close()
 })
 
-test('without an open account, "Minhas aulas" leads to the home page', async ({ page }) => {
+test('without an open account, "Minhas aulas" leads to "Entrar"', async ({ page }) => {
   await page.goto('/minhas-aulas')
-  await expect(page).toHaveURL('/')
+  await expect(page).toHaveURL('/entrar?voltar=%2Fminhas-aulas')
   expect(await page.evaluate(async () => (await fetch('/api/v1/session')).status)).toBe(204)
 })
 
