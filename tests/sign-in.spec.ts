@@ -3,7 +3,7 @@ import { SimulatedApi } from './support/simulatedApi'
 
 const PASSWORD = 'Bola#73fim'
 const REFUSED =
-  'O e-mail ou a senha não confere. Toque no olho e confira a senha. Letra maiúscula e minúscula fazem diferença.'
+  'O e-mail ou a senha não confere. Toque em Mostrar a senha, o botão do olho, e confira. Letra maiúscula e minúscula fazem diferença.'
 const OFFLINE =
   'Sem internet, não dá para continuar. O que você escreveu está aqui. Tente de novo quando a internet voltar.'
 const SERVER =
@@ -99,6 +99,7 @@ test.describe('E01-REQ-05: reach "Entrar"', () => {
     await expect(passwordField(page)).toHaveAttribute('type', 'password')
     await expect(submitButton(page)).toBeEnabled()
     await expect(page.getByText(SIGN_IN_AGAIN)).toHaveCount(0)
+    await expect(title(page)).toHaveAccessibleDescription('')
     await expect(header(page).getByRole('link')).toHaveText([/^Jandaira/, 'Criar conta'])
   })
 
@@ -110,6 +111,14 @@ test.describe('E01-REQ-05: reach "Entrar"', () => {
       'current-password',
     ])
     await expect(page.getByRole('main')).not.toContainText(/Google|Esqueci/)
+  })
+
+  test('says in words, before the fields, that every field is required', async ({ page }) => {
+    await page.goto('/entrar')
+    const note = page.getByText('Preencha todos os campos.', { exact: true })
+    await expect(note).toBeVisible()
+    const noteTop = (await note.boundingBox())?.y ?? Infinity
+    expect(noteTop).toBeLessThan((await emailField(page).boundingBox())?.y ?? 0)
   })
 
   test('asks not to save the password, below the field and in its description', async ({ page }) => {
@@ -160,6 +169,8 @@ test.describe('E01-REQ-05: sign in', () => {
     await expect(page).toHaveURL('/entrar?voltar=%2Fminhas-aulas%3Fx%3D1%23fim')
     await expect(title(page)).toBeFocused()
     await expect(page.getByText(SIGN_IN_AGAIN)).toBeVisible()
+    // O foco vai ao título: sem esta ligação, o leitor de tela pularia a frase.
+    await expect(title(page)).toHaveAccessibleDescription(SIGN_IN_AGAIN)
     await fillForm(page)
     await submitButton(page).click()
     await expect(page).toHaveURL('/minhas-aulas?x=1#fim')
@@ -398,6 +409,8 @@ test.describe('E01-REQ-06: e-mail or password does not match', () => {
       await submitButton(page).click()
 
       await expect(page.getByText(REFUSED, { exact: true })).toBeFocused()
+      // A mensagem chama o botão pelo nome que o leitor de tela anuncia.
+      await expect(showButton(page)).toBeVisible()
       await expect(page.locator('[role="alert"], [role="status"]').filter({ hasText: 'confere' })).toHaveCount(0)
       await expectForm(page, email, password)
       await expect(page).toHaveURL('/entrar')

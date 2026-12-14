@@ -19,7 +19,7 @@ import { PasswordVisibilityButton } from '../components/PasswordVisibilityButton
 import { SubmitButton } from '../components/SubmitButton'
 
 const REFUSED_MESSAGE =
-  'O e-mail ou a senha não confere. Toque no olho e confira a senha. Letra maiúscula e minúscula fazem diferença.'
+  'O e-mail ou a senha não confere. Toque em Mostrar a senha, o botão do olho, e confira. Letra maiúscula e minúscula fazem diferença.'
 
 export function SignIn() {
   const { session, forgetCount } = useSession()
@@ -29,8 +29,9 @@ export function SignIn() {
   return (
     <div className="narrow">
       <title>Entrar | Jandaira</title>
-      <h1>Entrar</h1>
-      {returnPath && <p>Entre de novo para continuar.</p>}
+      {/* O foco vai ao título: com a ligação, o leitor de tela lê também por que a pessoa veio parar aqui. */}
+      <h1 aria-describedby={returnPath && 'motivo-de-entrar'}>Entrar</h1>
+      {returnPath && <p id="motivo-de-entrar">Entre de novo para continuar.</p>}
       {/* Outra chave, outro formulário: o que estava escrito some junto com a conta. */}
       <SignInForm key={forgetCount} />
     </div>
@@ -57,6 +58,7 @@ function SignInForm() {
 
   return (
     <form ref={form} className="form" noValidate onSubmit={hidePasswordAndSubmit}>
+      <p className="form-note">Preencha todos os campos.</p>
       <FormField
         {...fieldProps('email')}
         label="Seu e-mail"
