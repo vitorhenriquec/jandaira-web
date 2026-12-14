@@ -17,7 +17,7 @@ const ruleCodes = ['TOO_SHORT', ...missingParts.map(({ code }) => code), 'REPEAT
 
 export type PasswordRuleState = 'met' | 'missing' | 'repeated'
 
-/** Conta como a pessoa vê: "é" e um emoji são um caractere cada. */
+/** Conta como a pessoa vê: "é" e um emoji simples são um caractere cada. */
 function charactersOf(password: string): string[] {
   return [...password.normalize('NFC')]
 }
@@ -53,10 +53,15 @@ function stateOfRule(code: string, problems: string[]): PasswordRuleState {
   return code === 'REPEATED_CHARACTER' ? 'repeated' : 'missing'
 }
 
-/** Com a senha escondida, nunca mostra qual caractere se repetiu. */
+/** Com a senha escondida, nunca mostra qual caractere se repetiu. Sem nada a mostrar, não explica. */
 export function describeRepeated(password: string, isVisible: boolean): string | undefined {
-  if (!isVisible) return 'Toque no olho para ver qual.'
+  const names = nameRepeated(password)
+  if (names.length === 0) return undefined
+  return isVisible ? `Você repetiu: ${names.join(' ')}` : 'Toque no olho para ver qual.'
+}
+
+/** Fica vazio se só a API achou a repetição ou se o caractere é invisível, como os que compõem alguns emojis. */
+function nameRepeated(password: string): string[] {
   const names = findRepeated(charactersOf(password)).map((character) => (/\s/.test(character) ? 'espaço' : character))
-  // A API pode achar uma repetição que a tela não acha.
-  return names.length > 0 ? `Você repetiu: ${[...new Set(names)].join(' ')}` : undefined
+  return [...new Set(names)].filter((name) => !/^[\p{M}\p{Cf}]$/u.test(name))
 }

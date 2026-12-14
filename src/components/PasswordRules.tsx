@@ -30,6 +30,7 @@ interface PasswordRulesProps {
  * ao entrar no campo, sem interromper quem digita.
  */
 export function PasswordRules({ id, password, problems, isPasswordVisible }: PasswordRulesProps) {
+  const hint = describeRepeated(password, isPasswordVisible)
   return (
     <div id={id} className="password-rules">
       <p>A senha precisa ter:</p>
@@ -43,9 +44,7 @@ export function PasswordRules({ id, password, problems, isPasswordVisible }: Pas
             {/* Sem este espaço, o leitor de tela leria a regra e a palavra grudadas. */}
             <span>{ruleTexts[code]} </span>
             <span className="password-rule-state">{states[state].word}</span>
-            {state === 'repeated' && (
-              <span className="password-rule-hint"> {describeRepeated(password, isPasswordVisible)}</span>
-            )}
+            {state === 'repeated' && hint && <span className="password-rule-hint"> {hint}</span>}
           </li>
         ))}
       </ul>

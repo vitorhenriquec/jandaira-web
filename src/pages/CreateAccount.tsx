@@ -51,8 +51,15 @@ function SignUpForm() {
 
   // Um campo com a senha à mostra é texto comum, e o navegador poderia guardá-lo no aparelho.
   function hidePasswordAndSubmit(event: FormEvent) {
-    setIsPasswordVisible(false)
+    // Sem flushSync, o envio começaria antes de o campo mudar na tela.
+    flushSync(() => setIsPasswordVisible(false))
     void submit(event)
+  }
+
+  function checkPasswordOnLeave() {
+    // Conferir de novo apagaria o que só a API recusou.
+    if (values.password === '' || problems.password.length > 0) return
+    showProblems('password', findPasswordProblems(values.password))
   }
 
   const fieldProps = (name: SignUpField) => ({
@@ -87,7 +94,7 @@ function SignUpForm() {
         autoComplete="new-password"
         describedBy="regras-da-senha"
         isInvalid={problems.password.length > 0}
-        onBlur={() => values.password && showProblems('password', findPasswordProblems(values.password))}
+        onBlur={checkPasswordOnLeave}
         action={
           <PasswordVisibilityButton
             isVisible={isPasswordVisible}

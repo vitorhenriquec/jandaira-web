@@ -54,6 +54,12 @@ describe('password rule', () => {
 
   it('never names an empty repetition when only the API found one', () => {
     expect(describeRepeated('Bola#73fim', true)).toBeUndefined()
+    expect(describeRepeated('Bola#73fim', false)).toBeUndefined()
+  })
+
+  it('never names a character that nobody can see', () => {
+    // Os dois emojis trazem o mesmo código invisível, U+FE0F.
+    expect(describeRepeated('Bola73fi\u2764\uFE0F\u2600\uFE0F', true)).toBeUndefined()
   })
 })
 
