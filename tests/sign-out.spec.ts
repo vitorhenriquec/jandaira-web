@@ -230,6 +230,38 @@ test.describe('E01-REQ-09: the other tabs', () => {
     expect(await readShown()).not.toContain('Ana')
   })
 
+  test('find out about the sign-out even when its answer is lost', async ({ page, context }) => {
+    await openMyLessons(page)
+    const otherTab = await openInAnotherTab(context, '/minhas-aulas')
+    await expect(otherTab.getByText('Você entrou como Ana Souza.')).toBeVisible()
+    api.loseSignOutAnswers()
+    await signOutButton(page).click()
+    await expect(page.getByRole('alert')).toHaveText(SERVER)
+
+    await header(page).getByRole('link', { name: /^Jandaira/ }).click()
+    await expect(createAccountLink(page)).toBeVisible()
+    await expectSignedOut(otherTab)
+  })
+
+  test('a tab without an open account does not empty the sign-up form of another', async ({ page, context }) => {
+    api.endSession()
+    const otherTab = await openInAnotherTab(context, '/criar-conta')
+    await fillSignUp(otherTab, 'Bia Lima')
+    await page.addInitScript(() => {
+      BroadcastChannel.prototype.postMessage = () => sessionStorage.setItem('sent', 'yes')
+    })
+    await page.goto('/endereco-que-nao-existe')
+    await expect(createAccountLink(page)).toBeVisible()
+    const answered = page.waitForResponse('**/api/v1/session')
+    await page.getByRole('link', { name: 'Voltar para o início' }).click()
+    await answered
+    await expect(createAccountLink(page)).toBeVisible()
+
+    expect(await page.evaluate(() => sessionStorage.getItem('sent'))).toBeNull()
+    await expect(otherTab.getByLabel('Seu nome')).toHaveValue('Bia Lima')
+    await expect(otherTab.getByLabel('Crie uma senha')).toHaveValue('Bola#73fim')
+  })
+
   test('the message between tabs has nothing about the person', async ({ page, context }) => {
     await openMyLessons(page)
     await page.evaluate(() => {

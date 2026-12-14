@@ -11,10 +11,8 @@ import {
 import { flushSync } from 'react-dom'
 import { closeSession, readSession, type Session } from '../api/accounts'
 import { ApiFailure } from '../api/client'
-
-// O aviso entre abas é sempre este, sem nenhum dado da pessoa.
-const CHANNEL_NAME = 'jandaira-session'
-const SIGNED_OUT_MESSAGE = 'signed-out'
+import { useFrozenPage } from './useFrozenPage'
+import { useOtherTabs } from './useOtherTabs'
 
 type SessionState =
   | { status: 'loading' }
@@ -42,7 +40,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState>({ status: 'loading' })
   const [forgetCount, setForgetCount] = useState(0)
   const latestChange = useRef(0)
-  const otherTabs = useRef<BroadcastChannel>(null)
+  const previousStatus = useRef(session.status)
 
   const openSession = useCallback(({ accountName }: Session) => {
     latestChange.current++
@@ -63,33 +61,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setForgetCount((count) => count + 1)
   }, [])
 
+  const tellOtherTabs = useOtherTabs(useCallback(() => forgetAccount('signed-out'), [forgetAccount]))
+
   const signOut = useCallback(async () => {
     await closeSession()
-    otherTabs.current?.postMessage(SIGNED_OUT_MESSAGE)
+    tellOtherTabs()
     forgetAccount('signed-out')
-  }, [forgetAccount])
+  }, [forgetAccount, tellOtherTabs])
 
+  // A resposta da saída pode ter se perdido: quem descobre depois que a conta fechou avisa as outras abas.
   useEffect(() => {
-    const channel = new BroadcastChannel(CHANNEL_NAME)
-    channel.onmessage = () => forgetAccount('signed-out')
-    otherTabs.current = channel
-    return () => channel.close()
-  }, [forgetAccount])
+    if (previousStatus.current === 'open' && session.status === 'closed') tellOtherTabs()
+    previousStatus.current = session.status
+  }, [session.status, tellOtherTabs])
 
-  // O navegador pode congelar a página ao sair dela e, no "voltar", mostrá-la como estava.
-  useEffect(() => {
-    // Sem flushSync, a página seria congelada ainda com o nome da pessoa.
-    const forgetBeforeFreezing = () => flushSync(() => forgetAccount('loading'))
-    const askAfterFreezing = ({ persisted }: PageTransitionEvent) => {
-      if (persisted) void refreshSession()
-    }
-    window.addEventListener('pagehide', forgetBeforeFreezing)
-    window.addEventListener('pageshow', askAfterFreezing)
-    return () => {
-      window.removeEventListener('pagehide', forgetBeforeFreezing)
-      window.removeEventListener('pageshow', askAfterFreezing)
-    }
-  }, [forgetAccount, refreshSession])
+  // Sem flushSync, a página seria congelada ainda com o nome da pessoa.
+  const forgetBeforeFreezing = useCallback(() => flushSync(() => forgetAccount('loading')), [forgetAccount])
+  useFrozenPage(forgetBeforeFreezing, refreshSession)
 
   const control = useMemo(
     () => ({ session, forgetCount, openSession, refreshSession, signOut }),

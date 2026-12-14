@@ -94,6 +94,14 @@ export class SimulatedApi {
     }
   }
 
+  /** A sessão é encerrada, mas a conexão cai antes de a resposta chegar. */
+  loseSignOutAnswers() {
+    this.answerSignOut = async (route) => {
+      this.endSession()
+      await route.abort('connectionreset')
+    }
+  }
+
   neverAnswerSignOuts() {
     this.answerSignOut = () => new Promise(() => {})
   }
