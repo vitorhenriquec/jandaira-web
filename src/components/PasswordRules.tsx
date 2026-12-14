@@ -26,7 +26,8 @@ export function PasswordRules({ id, password }: { id: string; password: string }
   return (
     <div id={id} className="password-rules">
       <p>A senha precisa ter:</p>
-      <ul>
+      {/* Sem marcadores, o Safari com VoiceOver só anuncia a lista se o papel estiver escrito. */}
+      <ul role="list">
         {checkPasswordRules(password).map(({ code, state }) => (
           <li key={code} className={`password-rule password-rule-${state}`}>
             <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" aria-hidden="true">
