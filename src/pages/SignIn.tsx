@@ -2,7 +2,6 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Navigate, useLocation } from 'react-router'
 import { MAXIMUM_EMAIL_LENGTH } from '../accounts/emailCheck'
-import { SHOW_PASSWORD_HINT } from '../accounts/passwordRule'
 import { readReturnPath } from '../accounts/returnPath'
 import { describeSendingFailure } from '../accounts/sendingFailure'
 import { useSession } from '../accounts/SessionProvider'
@@ -13,15 +12,13 @@ import {
   type SignInField,
   type SignInValues,
 } from '../accounts/signInForm'
+import { describeRefusal } from '../accounts/signInRefusal'
 import { usePasswordVisibility } from '../accounts/usePasswordVisibility'
 import { signIn } from '../api/accounts'
 import { ApiFailure } from '../api/client'
 import { AccountForm } from '../components/AccountForm'
 import { FormField } from '../components/FormField'
 import { PasswordField } from '../components/PasswordField'
-
-const REFUSED_MESSAGE =
-  `O e-mail ou a senha não confere. ${SHOW_PASSWORD_HINT} e confira. Letra maiúscula e minúscula fazem diferença.`
 
 export function SignIn() {
   const { session, forgetCount } = useSession()
@@ -41,7 +38,7 @@ export function SignIn() {
 }
 
 function SignInForm() {
-  const { values, errors, isRefused, failure, isSending, form, refusal, change, submit } = useSignIn()
+  const { values, errors, refusal, failure, isSending, form, refusalText, change, submit } = useSignIn()
   const password = usePasswordVisibility()
 
   function hidePasswordAndSubmit(event: FormEvent) {
@@ -85,9 +82,9 @@ function SignInForm() {
         </p>
       </PasswordField>
       {/* Recebe o foco, e o leitor de tela a lê por isso. Em uma região viva, ela seria lida duas vezes. */}
-      {isRefused && (
-        <p ref={refusal} tabIndex={-1} className="error-text">
-          {REFUSED_MESSAGE}
+      {refusal && (
+        <p ref={refusalText} tabIndex={-1} className="error-text">
+          {refusal}
         </p>
       )}
     </AccountForm>
@@ -98,13 +95,13 @@ function useSignIn() {
   const { receiveSession, readRememberedEmail, rememberEmail } = useSession()
   const [values, setValues] = useState<SignInValues>(() => ({ email: readRememberedEmail(), password: '' }))
   const [errors, setErrors] = useState<SignInErrors>({})
-  const [isRefused, setIsRefused] = useState(false)
+  const [refusal, setRefusal] = useState<string>()
   const [failure, setFailure] = useState<string>()
   const [isSending, setIsSending] = useState(false)
   // O estado só muda no próximo desenho da tela; dois toques rápidos passariam por ele.
   const sending = useRef(false)
   const form = useRef<HTMLFormElement>(null)
-  const refusal = useRef<HTMLParagraphElement>(null)
+  const refusalText = useRef<HTMLParagraphElement>(null)
 
   // O e-mail que veio de "Criar conta" serve uma vez só.
   useEffect(() => rememberEmail(''), [rememberEmail])
@@ -123,9 +120,10 @@ function useSignIn() {
 
   function showFailure(error: unknown) {
     if (!(error instanceof ApiFailure)) throw error
-    if (error.reason !== 'refused') return setFailure(describeSendingFailure(error))
-    flushSync(() => setIsRefused(true))
-    refusal.current?.focus()
+    const message = describeRefusal(error)
+    if (!message) return setFailure(describeSendingFailure(error))
+    flushSync(() => setRefusal(message))
+    refusalText.current?.focus()
   }
 
   async function sendToApi() {
@@ -146,12 +144,12 @@ function useSignIn() {
     event.preventDefault()
     if (sending.current) return
     setFailure(undefined)
-    setIsRefused(false)
+    setRefusal(undefined)
     const found = checkSignIn(values)
     const first = findFirstWithError(found)
     if (first) return showErrorsAndFocus(found, first)
     await sendToApi()
   }
 
-  return { values, errors, isRefused, failure, isSending, form, refusal, change, submit }
+  return { values, errors, refusal, failure, isSending, form, refusalText, change, submit }
 }

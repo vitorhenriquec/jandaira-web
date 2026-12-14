@@ -132,6 +132,16 @@ const pages: PageUnderTest[] = [
     },
   },
   {
+    name: 'sign in after too many attempts',
+    path: '/entrar',
+    title: 'Entrar | Jandaira',
+    prepare: async (page, api) => {
+      api.limitSignIns(900)
+      await sendSignIn(page, 'ana@exemplo.com', 'Bola#73fim')
+      await expect(page.getByText('Foram muitas tentativas. Espere 15 minutos e tente de novo.')).toBeFocused()
+    },
+  },
+  {
     name: 'sign in with the API down',
     path: '/entrar',
     title: 'Entrar | Jandaira',

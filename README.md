@@ -44,6 +44,12 @@ A `journey` precisa desse endereço, da infra e da API de `../jandaira-back` lig
 docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid'"
 ```
 
+A `journey` também erra senhas de propósito. Depois de 100 erros em 15 minutos, a Jandaira barra a entrada de toda a sua rede, e a tela pede para esperar. Para não esperar, apague as contagens, que neste computador são só suas:
+
+```sh
+docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.failed_sign_ins"
+```
+
 ## Regras de acessibilidade
 
 Uma violação da WCAG 2.2 AA reprova os testes. Toda página nova entra na lista de `tests/accessibility.spec.ts`.

@@ -11,12 +11,15 @@ const CSRF_PROTECTION = { 'X-Jandaira-Request': '1' }
 
 // A API entendeu o pedido e disse não: e-mail ou senha que não confere, e-mail já usado, campo fora da regra.
 const REFUSAL_STATUSES = [401, 409, 422]
+const TOO_MANY_REQUESTS = 429
 
 /** Por que um pedido à API não deu certo: cada motivo tem a sua mensagem na tela. */
 export class ApiFailure extends Error {
   constructor(
-    readonly reason: 'offline' | 'server' | 'refused',
+    readonly reason: 'offline' | 'server' | 'refused' | 'limited',
     readonly fieldErrors: FieldError[] = [],
+    /** Só em 'limited': quanto falta para poder tentar de novo. */
+    readonly waitInSeconds = 0,
   ) {
     super(`A API não atendeu ao pedido: ${reason}`)
   }
@@ -52,7 +55,15 @@ export async function remove(path: string): Promise<void> {
 }
 
 async function toFailure(response: Response): Promise<ApiFailure> {
+  if (response.status === TOO_MANY_REQUESTS) return toLimitFailure(response)
   if (!REFUSAL_STATUSES.includes(response.status)) return new ApiFailure('server')
   const problem = (await response.json()) as Problem
   return new ApiFailure('refused', problem.errors)
+}
+
+/** Sem saber quanto falta, a tela não tem o que dizer sobre a espera: vale como falha do servidor. */
+function toLimitFailure(response: Response): ApiFailure {
+  const seconds = Number(response.headers.get('Retry-After'))
+  if (!Number.isInteger(seconds) || seconds <= 0) return new ApiFailure('server')
+  return new ApiFailure('limited', [], seconds)
 }

@@ -8,6 +8,7 @@ const OFFLINE =
   'Sem internet, não dá para continuar. O que você escreveu está aqui. Tente de novo quando a internet voltar.'
 const SERVER =
   'Não conseguimos falar com a Jandaira. O que você escreveu está aqui. Tente de novo em alguns minutos.'
+const waitMessage = (wait: string) => `Foram muitas tentativas. Espere ${wait} e tente de novo.`
 const SIGN_IN_AGAIN = 'Entre de novo para continuar.'
 
 const header = (page: Page) => page.getByRole('banner')
@@ -427,6 +428,119 @@ test.describe('E01-REQ-06: e-mail or password does not match', () => {
     }
     await passwordField(page).fill(PASSWORD)
     await passwordField(page).press('Enter')
+    await expectSignedIn(page)
+  })
+})
+
+test.describe('E01-REQ-07: too many attempts', () => {
+  const notice = (page: Page) => page.getByText('Foram muitas tentativas.')
+
+  test('the notice takes the focus, and the fields stay as they were, with the password hidden', async ({ page }) => {
+    api.limitSignIns(900)
+    await page.goto('/entrar')
+    await fillForm(page)
+    await showButton(page).click()
+    await submitButton(page).click()
+
+    await expect(notice(page)).toHaveText(waitMessage('15 minutos'))
+    await expect(notice(page)).toBeFocused()
+    await expectForm(page, 'ana@exemplo.com', PASSWORD)
+    await expect(passwordField(page)).toHaveAttribute('type', 'password')
+    await expect(page).toHaveURL('/entrar')
+  })
+
+  test('the notice is a paragraph outside any live region, and blocks neither the fields nor "Entrar"', async ({
+    page,
+  }) => {
+    api.limitSignIns(900)
+    await page.goto('/entrar')
+    await fillForm(page)
+    await submitButton(page).click()
+    await expect(notice(page)).toBeFocused()
+
+    expect(await notice(page).evaluate((element) => element.tagName)).toBe('P')
+    expect(await notice(page).evaluate((element) => element.closest('[role], [aria-live], output'))).toBeNull()
+    await expect(page.getByRole('alert')).toHaveText('')
+    await expect(page.getByRole('status')).toHaveText('')
+    for (const field of [emailField(page), passwordField(page)]) {
+      await expect(field).not.toHaveAttribute('aria-invalid', 'true')
+    }
+    await expect(submitButton(page)).toBeEnabled()
+    await expect(submitButton(page)).not.toHaveAttribute('disabled')
+    await expect(submitButton(page)).not.toHaveAttribute('aria-disabled')
+  })
+
+  test('trying again takes the focus back to the notice, with the new minutes, until she signs in', async ({ page }) => {
+    await page.goto('/entrar')
+    await fillForm(page)
+    for (const [seconds, wait] of [
+      [900, '15 minutos'],
+      [550, '10 minutos'],
+      [40, '1 minuto'],
+    ] as const) {
+      api.limitSignIns(seconds)
+      await submitButton(page).click()
+      await expect(page.getByText(waitMessage(wait), { exact: true })).toBeFocused()
+      await expect(notice(page)).toHaveCount(1)
+    }
+    api.liftSignInLimit()
+    await submitButton(page).click()
+    await expectSignedIn(page)
+    expect(api.receivedSignIns).toHaveLength(4)
+  })
+
+  test('it replaces the message of the wrong password, and the other way around', async ({ page }) => {
+    await page.goto('/entrar')
+    await fillForm(page, 'ana@exemplo.com', 'Bola#73fin')
+    await submitButton(page).click()
+    await expect(page.getByText(REFUSED)).toBeFocused()
+    api.limitSignIns(900)
+    await submitButton(page).click()
+    await expect(notice(page)).toBeFocused()
+    await expect(page.getByText(REFUSED)).toHaveCount(0)
+    api.liftSignInLimit()
+    await submitButton(page).click()
+    await expect(page.getByText(REFUSED)).toBeFocused()
+    await expect(notice(page)).toHaveCount(0)
+  })
+
+  test('without knowing how long, the screen says the server failed', async ({ page }) => {
+    api.limitSignIns()
+    await page.goto('/entrar')
+    await fillForm(page)
+    await submitButton(page).click()
+    await expect(page.getByRole('alert')).toHaveText(SERVER)
+    await expectForm(page, 'ana@exemplo.com', PASSWORD)
+  })
+
+  test('a person who is already in stays in', async ({ page, context }) => {
+    const anaTab = await openAnaBeside(page, context, '/entrar')
+    api.limitSignIns(900)
+    await fillForm(page, 'bia@exemplo.com')
+    await submitButton(page).click()
+    await expect(notice(page)).toBeFocused()
+    await letTheTabSettle(anaTab)
+    await expectSignedIn(anaTab)
+  })
+
+  test('only the keyboard: reads the notice, goes back to the fields and signs in', async ({ page }) => {
+    api.limitSignIns(900)
+    await page.goto('/')
+    await header(page).getByRole('link', { name: 'Entrar' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(title(page)).toHaveText('Entrar')
+    await expect(title(page)).toBeFocused()
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('ana@exemplo.com')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type(PASSWORD)
+    await page.keyboard.press('Enter')
+    await expect(notice(page)).toBeFocused()
+
+    api.liftSignInLimit()
+    await page.keyboard.press('Tab')
+    await expect(submitButton(page)).toBeFocused()
+    await page.keyboard.press('Enter')
     await expectSignedIn(page)
   })
 })
