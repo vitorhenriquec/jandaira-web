@@ -99,16 +99,19 @@ test.describe('E01-REQ-09: sign out', () => {
       await expectSignedOut(page)
       await expect(signedOutTitle(page)).toBeFocused()
       const content = page.getByRole('main')
-      await expect(content).toContainText('Suas aulas não ficaram guardadas neste aparelho.')
-      await expect(content).not.toContainText(/entre de novo|Google/)
-      await expect(content.getByRole('link')).toHaveText(['Voltar para o início'])
+      await expect(content).toContainText(
+        'Suas aulas não ficaram guardadas neste aparelho. Para vê-las, entre de novo.',
+      )
+      await expect(content).not.toContainText('Google')
+      await expect(content.getByRole('link')).toHaveText(['Entrar'])
       await expect(signOutButton(page)).toHaveCount(0)
       expect(api.receivedSignOuts).toHaveLength(1)
       expect(api.receivedSignOuts[0]).toHaveProperty('x-jandaira-request')
 
-      await content.getByRole('link', { name: 'Voltar para o início' }).click()
-      await expect(page).toHaveURL('/')
-      await expect(createAccountLink(page)).toBeVisible()
+      await content.getByRole('link', { name: 'Entrar' }).click()
+      await expect(page).toHaveURL('/entrar')
+      await expect(page.getByRole('heading', { level: 1, name: 'Entrar' })).toBeFocused()
+      await expect(page.getByText('Entre de novo para continuar.')).toHaveCount(0)
     })
   }
 
@@ -243,6 +246,26 @@ test.describe('E01-REQ-09: the other tabs', () => {
     await expectSignedOut(otherTab)
   })
 
+  for (const path of ['/entrar', '/criar-conta']) {
+    test(`a filled "${path}" becomes empty even when the answer of the sign-out is lost`, async ({ page, context }) => {
+      api.endSession()
+      const formTab = await openInAnotherTab(context, path)
+      await expect(header(formTab).getByRole('link', { name: /^(Entrar|Criar conta)$/ })).toBeVisible()
+      const fields = formTab.getByRole('main').locator('input')
+      for (const field of await fields.all()) await field.fill('ana@exemplo.com')
+      api.openAccount('Ana Souza')
+      await openMyLessons(page)
+      api.loseSignOutAnswers()
+      await signOutButton(page).click()
+      await expect(page.getByRole('alert')).toHaveText(SERVER)
+
+      await header(page).getByRole('link', { name: /^Jandaira/ }).click()
+      await expect(createAccountLink(page)).toBeVisible()
+      for (const field of await fields.all()) await expect(field).toHaveValue('')
+      await expect(formTab).toHaveURL(path)
+    })
+  }
+
   test('a tab without an open account does not empty the sign-up form of another', async ({ page, context }) => {
     api.endSession()
     const otherTab = await openInAnotherTab(context, '/criar-conta')
@@ -306,8 +329,7 @@ test.describe('E01-REQ-10: nothing stays in the device', () => {
 
     const readShown = await recordEverythingShown(page)
     await page.goBack()
-    await expect(page).toHaveURL('/')
-    await expect(createAccountLink(page)).toBeVisible()
+    await expectSignedOut(page)
     expect(await readShown()).not.toMatch(/Ana|Minhas aulas/)
   })
 
@@ -324,7 +346,7 @@ test.describe('E01-REQ-10: nothing stays in the device', () => {
       })
     })
     await page.goBack()
-    await expect(page).toHaveURL('/')
+    await expect(page).toHaveURL('/entrar?voltar=%2Fminhas-aulas')
     await expect(createAccountLink(page)).toBeVisible()
     const shown = await page.evaluate(() => (window as unknown as { shown: string[] }).shown.join('\n'))
     expect(shown).toContain('Abrindo…')
@@ -343,7 +365,7 @@ test.describe('E01-REQ-10: nothing stays in the device', () => {
     api.endSession()
     const readShown = await recordEverythingShown(page)
     await dispatchPageTransition(page, 'pageshow')
-    await expect(page).toHaveURL('/')
+    await expect(page).toHaveURL('/entrar?voltar=%2Fminhas-aulas')
     await expect(createAccountLink(page)).toBeVisible()
     expect(await readShown()).not.toMatch(/Ana|Minhas aulas/)
   })
@@ -467,7 +489,7 @@ test.describe('E01-REQ-09: when signing out fails', () => {
 })
 
 test.describe('INV-2: only the keyboard', () => {
-  test('reaches "Sair", signs out and goes back to the home page', async ({ page }) => {
+  test('reaches "Sair", signs out and reaches "Entrar"', async ({ page }) => {
     await openMyLessons(page)
     await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
@@ -478,9 +500,9 @@ test.describe('INV-2: only the keyboard', () => {
     await page.keyboard.press('Enter')
     await expect(signedOutTitle(page)).toBeFocused()
     await page.keyboard.press('Tab')
-    await expect(page.getByRole('link', { name: 'Voltar para o início' })).toBeFocused()
+    await expect(page.getByRole('main').getByRole('link', { name: 'Entrar' })).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL('/')
+    await expect(page).toHaveURL('/entrar')
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
   })
 

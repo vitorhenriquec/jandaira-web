@@ -2,8 +2,8 @@ import { expect, type Page, test } from '@playwright/test'
 import { SimulatedApi } from './support/simulatedApi'
 
 const VALID_PASSWORD = 'Bola#73fim'
-const HIDDEN_REPETITION = 'Toque no olho para ver qual.'
-const HIDDEN_DIFFERENCE = 'As duas senhas não são iguais. Toque no olho para comparar.'
+const HIDDEN_REPETITION = 'Toque em Mostrar a senha, o botão do olho, para ver qual.'
+const HIDDEN_DIFFERENCE = 'As duas senhas não são iguais. Toque em Mostrar a senha, o botão do olho, para comparar.'
 
 // Só o olho aberto tem pupila, e só a regra certa tem o sinal de visto.
 const PUPIL = 'path[d*="a3 3"]'
@@ -143,12 +143,6 @@ test.describe('E01-REQ-01: create the account', () => {
     api.openAccount('Ana Souza')
     await page.goto('/criar-conta')
     await expectSignedIn(page)
-  })
-
-  test('"Minhas aulas" leads to the home page when no account is open', async ({ page }) => {
-    await page.goto('/minhas-aulas')
-    await expect(page).toHaveURL('/')
-    await expect(page.getByRole('banner').getByRole('link', { name: 'Criar conta' })).toBeVisible()
   })
 
   test('refuses empty fields and puts the focus on the first one', async ({ page }) => {
@@ -523,7 +517,26 @@ test('E01-REQ-04: says that the e-mail already has an account', async ({ page })
 
   await expect(emailField(page)).toBeFocused()
   await expect(emailField(page)).toHaveAccessibleDescription(/Já existe uma conta com este e-mail\./)
+  await expect(page.getByRole('button', { name: 'Entrar com este e-mail' })).toBeVisible()
   await expectFormIntact(page)
+})
+
+test('E01-REQ-04: offers "Entrar com este e-mail" only for an e-mail that has an account', async ({ page }) => {
+  api.refuseSignUps(409, [{ field: 'email', code: 'ALREADY_USED' }])
+  const signInWithEmail = page.getByRole('button', { name: 'Entrar com este e-mail' })
+  await page.goto('/criar-conta')
+  await submitButton(page).click()
+  await expect(emailField(page)).toHaveAccessibleDescription(/Escreva seu e-mail\./)
+  await expect(signInWithEmail).toHaveCount(0)
+
+  await fillForm(page)
+  await submitButton(page).click()
+  await expect(emailField(page)).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(signInWithEmail).toBeFocused()
+
+  await emailField(page).fill('outra@exemplo.com')
+  await expect(signInWithEmail).toHaveCount(0)
 })
 
 test('shows in words what only the API refused', async ({ page }) => {
@@ -632,7 +645,7 @@ test('the button does not run away from the pointer', async ({ page }) => {
 test.describe('INV-2: only the keyboard', () => {
   test('completes the sign-up', async ({ page }) => {
     await page.goto('/criar-conta')
-    await page.getByRole('link', { name: /^Jandaira/ }).focus()
+    await page.getByRole('banner').getByRole('link', { name: 'Entrar' }).focus()
     for (const text of ['Ana Souza', 'ana@exemplo.com', VALID_PASSWORD]) {
       await page.keyboard.press('Tab')
       await page.keyboard.type(text)

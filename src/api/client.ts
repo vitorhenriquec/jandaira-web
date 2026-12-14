@@ -9,6 +9,9 @@ const TIMEOUT_IN_MS = 20_000
 // Proteção CSRF: outro site não consegue mandar este cabeçalho.
 const CSRF_PROTECTION = { 'X-Jandaira-Request': '1' }
 
+// A API entendeu o pedido e disse não: e-mail ou senha que não confere, e-mail já usado, campo fora da regra.
+const REFUSAL_STATUSES = [401, 409, 422]
+
 /** Por que um pedido à API não deu certo: cada motivo tem a sua mensagem na tela. */
 export class ApiFailure extends Error {
   constructor(
@@ -49,7 +52,7 @@ export async function remove(path: string): Promise<void> {
 }
 
 async function toFailure(response: Response): Promise<ApiFailure> {
-  if (response.status !== 409 && response.status !== 422) return new ApiFailure('server')
+  if (!REFUSAL_STATUSES.includes(response.status)) return new ApiFailure('server')
   const problem = (await response.json()) as Problem
   return new ApiFailure('refused', problem.errors)
 }

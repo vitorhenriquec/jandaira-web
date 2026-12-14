@@ -1,19 +1,22 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 
-// O aviso entre abas é sempre este, sem nenhum dado da pessoa.
-const CHANNEL_NAME = 'jandaira-session'
-const SIGNED_OUT_MESSAGE = 'signed-out'
+/**
+ * O aviso entre abas é sempre um destes, sem nenhum dado da pessoa: "a pessoa saiu" ou "a conta aberta
+ * pode ser outra; confira com a API".
+ */
+type TabMessage = 'signed-out' | 'check-session'
 
-/** Ouve a saída feita em outra aba e devolve a função que avisa as outras da saída feita nesta. */
-export function useOtherTabs(onSignedOut: () => void): () => void {
-  const channel = useRef<BroadcastChannel>(null)
+const channel = new BroadcastChannel('jandaira-session')
 
+export function tellOtherTabs(message: TabMessage) {
+  channel.postMessage(message)
+}
+
+/** Ouve o que aconteceu com a conta nas outras abas. */
+export function useOtherTabs(onMessage: (message: TabMessage) => void) {
   useEffect(() => {
-    const opened = new BroadcastChannel(CHANNEL_NAME)
-    opened.onmessage = onSignedOut
-    channel.current = opened
-    return () => opened.close()
-  }, [onSignedOut])
-
-  return useCallback(() => channel.current?.postMessage(SIGNED_OUT_MESSAGE), [])
+    const listen = ({ data }: MessageEvent<TabMessage>) => onMessage(data)
+    channel.addEventListener('message', listen)
+    return () => channel.removeEventListener('message', listen)
+  }, [onMessage])
 }

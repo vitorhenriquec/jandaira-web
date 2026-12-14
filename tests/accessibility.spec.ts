@@ -18,6 +18,21 @@ async function leavePassword(page: Page, password: string, isVisible: boolean) {
   if (isVisible) await page.getByRole('button', { name: 'Mostrar a senha' }).click()
 }
 
+const ALREADY_USED = [{ field: 'email', code: 'ALREADY_USED' }]
+
+async function fillSignUp(page: Page) {
+  await page.getByLabel('Seu nome').fill('Ana Souza')
+  await page.getByLabel('Seu e-mail').fill('ana@exemplo.com')
+  await page.getByLabel('Crie uma senha').fill('Bola#73fim')
+  await page.getByLabel('Escreva a senha de novo').fill('Bola#73fim')
+}
+
+async function sendSignIn(page: Page, email: string, password: string) {
+  await page.getByLabel('Seu e-mail').fill(email)
+  await page.getByLabel('Sua senha').fill(password)
+  await page.getByRole('button', { name: 'Entrar' }).click()
+}
+
 const passwordStates = [
   { state: 'met', password: 'Bola#73fim', word: 'Certo' },
   { state: 'missing', password: 'bola', word: 'Falta' },
@@ -65,12 +80,75 @@ const pages: PageUnderTest[] = [
     title: 'Criar conta | Jandaira',
     isApiDown: true,
     prepare: async (page) => {
-      await page.getByLabel('Seu nome').fill('Ana Souza')
-      await page.getByLabel('Seu e-mail').fill('ana@exemplo.com')
-      await page.getByLabel('Crie uma senha').fill('Bola#73fim')
-      await page.getByLabel('Escreva a senha de novo').fill('Bola#73fim')
+      await fillSignUp(page)
       await page.getByRole('button', { name: 'Criar conta' }).click()
       await expect(page.getByRole('alert')).toContainText('Não conseguimos falar com a Jandaira.')
+    },
+  },
+  {
+    name: 'create account with an e-mail that has an account',
+    path: '/criar-conta',
+    title: 'Criar conta | Jandaira',
+    prepare: async (page, api) => {
+      api.refuseSignUps(409, ALREADY_USED)
+      await fillSignUp(page)
+      await page.getByRole('button', { name: 'Criar conta' }).click()
+      await expect(page.getByRole('button', { name: 'Entrar com este e-mail' })).toBeVisible()
+    },
+  },
+  { name: 'sign in', path: '/entrar', title: 'Entrar | Jandaira' },
+  {
+    name: 'sign in to go on to a page of the account',
+    path: '/minhas-aulas?x=1',
+    title: 'Entrar | Jandaira',
+    prepare: (page) => expect(page.getByText('Entre de novo para continuar.')).toBeVisible(),
+  },
+  {
+    name: 'sign in with empty fields',
+    path: '/entrar',
+    title: 'Entrar | Jandaira',
+    prepare: async (page) => {
+      await sendSignIn(page, '', '')
+      await expect(page.getByText('Escreva sua senha.')).toBeVisible()
+    },
+  },
+  {
+    name: 'sign in with an incomplete e-mail and the password visible',
+    path: '/entrar',
+    title: 'Entrar | Jandaira',
+    prepare: async (page) => {
+      await sendSignIn(page, 'ana@exemplo', 'Bola#73fim')
+      await expect(page.getByText('O e-mail está incompleto.')).toBeVisible()
+      await page.getByRole('button', { name: 'Mostrar a senha' }).click()
+    },
+  },
+  {
+    name: 'sign in with a wrong password',
+    path: '/entrar',
+    title: 'Entrar | Jandaira',
+    prepare: async (page) => {
+      await sendSignIn(page, 'ana@exemplo.com', 'Bola#73fin')
+      await expect(page.getByText('O e-mail ou a senha não confere.')).toBeFocused()
+    },
+  },
+  {
+    name: 'sign in with the API down',
+    path: '/entrar',
+    title: 'Entrar | Jandaira',
+    isApiDown: true,
+    prepare: async (page) => {
+      await sendSignIn(page, 'ana@exemplo.com', 'Bola#73fim')
+      await expect(page.getByRole('alert')).toContainText('Não conseguimos falar com a Jandaira.')
+    },
+  },
+  {
+    name: 'sign in without internet',
+    path: '/entrar',
+    title: 'Entrar | Jandaira',
+    prepare: async (page, api) => {
+      await api.setOffline(true)
+      await sendSignIn(page, 'ana@exemplo.com', 'Bola#73fim')
+      await expect(page.getByRole('alert')).toContainText('Sem internet, não dá para continuar.')
     },
   },
   {

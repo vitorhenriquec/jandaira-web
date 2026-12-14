@@ -3,6 +3,9 @@ import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-rou
 import { useSession } from '../accounts/SessionProvider'
 import { useSignOut } from '../accounts/useSignOut'
 
+// "Minhas aulas" leva a "Você saiu" assim que a conta fecha.
+const SIGNED_OUT_PATHS = ['/voce-saiu', '/minhas-aulas']
+
 /** Cabeçalho, conteúdo e rodapé de todas as páginas. */
 export function Layout() {
   const content = useRef<HTMLElement>(null)
@@ -20,6 +23,8 @@ export function Layout() {
 
   // A conta pode ter sido aberta em outra aba desde a última página.
   useEffect(() => {
+    // Quem acabou de sair fica em "Você saiu". A API diria que outra pessoa entrou, e a aba abriria a conta dela.
+    if (session.status === 'signed-out' && SIGNED_OUT_PATHS.includes(pathname)) return
     void refreshSession()
   }, [pathname, refreshSession])
 
@@ -37,7 +42,7 @@ export function Layout() {
               <small>Aulas prontas para todos</small>
             </span>
           </Link>
-          {isAccountOpen ? <AccountActions onSignOut={leave} /> : <CreateAccountLink pathname={pathname} />}
+          {isAccountOpen ? <AccountActions onSignOut={leave} /> : <VisitorActions pathname={pathname} />}
         </div>
       </header>
       {/* Vazia até haver aviso: o leitor de tela só anuncia o que muda em uma área que já existe. */}
@@ -76,15 +81,23 @@ function AccountActions({ onSignOut }: { onSignOut: () => void }) {
   )
 }
 
-function CreateAccountLink({ pathname }: { pathname: string }) {
+function VisitorActions({ pathname }: { pathname: string }) {
   const { session } = useSession()
   if (session.status === 'loading') return null
-  // Na própria tela, o link repetiria o nome do botão que envia o cadastro.
-  if (pathname === '/criar-conta') return null
+  // Na própria tela, o link repetiria o nome do botão que envia o formulário.
   return (
-    <Link className="button button-secondary" to="/criar-conta">
-      Criar conta
-    </Link>
+    <div className="header-actions">
+      {pathname !== '/entrar' && (
+        <Link className="button button-secondary" to="/entrar">
+          Entrar
+        </Link>
+      )}
+      {pathname !== '/criar-conta' && (
+        <Link className="button button-secondary" to="/criar-conta">
+          Criar conta
+        </Link>
+      )}
+    </div>
   )
 }
 

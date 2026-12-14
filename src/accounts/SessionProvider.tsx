@@ -1,36 +1,23 @@
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { closeSession, readSession, type Session } from '../api/accounts'
 import { ApiFailure } from '../api/client'
+import { openState, type SessionAnswer, type SessionState, stateAfterAnswer } from './sessionState'
 import { useFrozenPage } from './useFrozenPage'
-import { useOtherTabs } from './useOtherTabs'
-
-type SessionState =
-  | { status: 'loading' }
-  | { status: 'open'; accountName: string }
-  | { status: 'closed' }
-  // A pessoa acabou de sair, nesta aba ou em outra.
-  | { status: 'signed-out' }
-  // Não deu para perguntar à API, então não sabemos se há conta aberta.
-  | { status: 'unavailable' }
+import { tellOtherTabs, useOtherTabs } from './useOtherTabs'
 
 interface SessionControl {
   session: SessionState
   /** Muda cada vez que a página esquece a conta. O que a pessoa digitou precisa sumir junto. */
   forgetCount: number
-  openSession: (session: Session) => void
+  /** Recebe a conta que a API acabou de abrir, pelo cadastro ou por "Entrar", e avisa as outras abas. */
+  receiveSession: (session: Session, isFormOnScreen: boolean) => Promise<void>
   refreshSession: () => Promise<void>
   /** Só termina bem quando a API confirma a saída. */
   signOut: () => Promise<void>
+  /** Leva o e-mail de "Criar conta" a "Entrar". No endereço ou no histórico, ele ficaria no aparelho. */
+  rememberEmail: (email: string) => void
+  readRememberedEmail: () => string
 }
 
 const SessionContext = createContext<SessionControl | null>(null)
@@ -39,49 +26,86 @@ const SessionContext = createContext<SessionControl | null>(null)
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState>({ status: 'loading' })
   const [forgetCount, setForgetCount] = useState(0)
+  // A resposta da API e o aviso de outra aba chegam entre dois desenhos da tela e precisam do valor de agora.
+  const latestSession = useRef(session)
   const latestChange = useRef(0)
-  const previousStatus = useRef(session.status)
+  // Outra aba avisou que a conta pode ter mudado, e a API ainda não respondeu se mudou.
+  const isInDoubt = useRef(false)
+  const rememberedEmail = useRef('')
 
-  const openSession = useCallback(({ accountName }: Session) => {
+  /** Toda mudança passa por aqui e descarta as respostas que ainda vão chegar. */
+  const change = useCallback((next: SessionState) => {
     latestChange.current++
-    setSession({ status: 'open', accountName })
+    latestSession.current = next
+    isInDoubt.current = false
+    setSession(next)
   }, [])
+
+  /** Tira da memória tudo o que é da pessoa. */
+  const forgetAccount = useCallback(
+    (status: 'signed-out' | 'loading') => {
+      change({ status })
+      rememberedEmail.current = ''
+      setForgetCount((count) => count + 1)
+    },
+    [change],
+  )
 
   const refreshSession = useCallback(async () => {
     const thisChange = ++latestChange.current
-    const update = await readState()
+    const answer = await askSession()
     // Uma resposta atrasada não pode desfazer o que aconteceu depois dela.
-    if (thisChange === latestChange.current) setSession(update)
-  }, [])
+    if (thisChange !== latestChange.current) return
+    const next = stateAfterAnswer(latestSession.current, answer, isInDoubt.current)
+    if (latestSession.current.status !== 'open' || next.status !== 'signed-out') return change(next)
+    forgetAccount('signed-out')
+    // A resposta da saída pode ter se perdido: quem descobre depois que a conta fechou avisa as outras abas.
+    // Se há outra conta aberta, elas só conferem, para não fechar a aba de quem entrou.
+    tellOtherTabs(answer === null ? 'signed-out' : 'check-session')
+  }, [change, forgetAccount])
 
-  /** Tira da memória tudo o que é da pessoa e descarta as respostas que ainda vão chegar. */
-  const forgetAccount = useCallback((status: 'signed-out' | 'loading') => {
-    latestChange.current++
-    setSession({ status })
-    setForgetCount((count) => count + 1)
-  }, [])
+  useOtherTabs(
+    useCallback(
+      (message) => {
+        if (message === 'signed-out') return forgetAccount('signed-out')
+        // Sem conta aberta, não há o que fechar, e quem está escrevendo em um formulário continua.
+        const { status } = latestSession.current
+        if (status !== 'open' && status !== 'loading') return
+        isInDoubt.current = true
+        void refreshSession()
+      },
+      [forgetAccount, refreshSession],
+    ),
+  )
 
-  const tellOtherTabs = useOtherTabs(useCallback(() => forgetAccount('signed-out'), [forgetAccount]))
+  const receiveSession = useCallback(
+    async (opened: Session, isFormOnScreen: boolean) => {
+      tellOtherTabs('check-session')
+      // Se o formulário sumiu durante o envio, a pessoa pode já ter saído em outra aba: só a API sabe.
+      if (isFormOnScreen) change(openState(opened))
+      else await refreshSession()
+    },
+    [change, refreshSession],
+  )
 
   const signOut = useCallback(async () => {
     await closeSession()
-    tellOtherTabs()
+    tellOtherTabs('signed-out')
     forgetAccount('signed-out')
-  }, [forgetAccount, tellOtherTabs])
+  }, [forgetAccount])
 
-  // A resposta da saída pode ter se perdido: quem descobre depois que a conta fechou avisa as outras abas.
-  useEffect(() => {
-    if (previousStatus.current === 'open' && session.status === 'closed') tellOtherTabs()
-    previousStatus.current = session.status
-  }, [session.status, tellOtherTabs])
+  const rememberEmail = useCallback((email: string) => {
+    rememberedEmail.current = email
+  }, [])
+  const readRememberedEmail = useCallback(() => rememberedEmail.current, [])
 
   // Sem flushSync, a página seria congelada ainda com o nome da pessoa.
   const forgetBeforeFreezing = useCallback(() => flushSync(() => forgetAccount('loading')), [forgetAccount])
   useFrozenPage(forgetBeforeFreezing, refreshSession)
 
   const control = useMemo(
-    () => ({ session, forgetCount, openSession, refreshSession, signOut }),
-    [session, forgetCount, openSession, refreshSession, signOut],
+    () => ({ session, forgetCount, receiveSession, refreshSession, signOut, rememberEmail, readRememberedEmail }),
+    [session, forgetCount, receiveSession, refreshSession, signOut, rememberEmail, readRememberedEmail],
   )
   return <SessionContext value={control}>{children}</SessionContext>
 }
@@ -92,13 +116,11 @@ export function useSession(): SessionControl {
   return control
 }
 
-async function readState(): Promise<(previous: SessionState) => SessionState> {
+async function askSession(): Promise<SessionAnswer> {
   try {
-    const session = await readSession()
-    return () => (session ? { status: 'open', accountName: session.accountName } : { status: 'closed' })
+    return await readSession()
   } catch (error) {
     if (!(error instanceof ApiFailure)) throw error
-    // Uma falha passageira não apaga o que já sabíamos.
-    return (previous) => (previous.status === 'loading' ? { status: 'unavailable' } : previous)
+    return 'unavailable'
   }
 }

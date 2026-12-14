@@ -1,5 +1,6 @@
 import type { FieldError } from '../api/client'
-import { findPasswordProblems, isPasswordProblem } from './passwordRule'
+import { checkEmail, emailMessages as commonEmailMessages, MAXIMUM_EMAIL_LENGTH } from './emailCheck'
+import { findPasswordProblems, isPasswordProblem, SHOW_PASSWORD_HINT } from './passwordRule'
 
 /** Na ordem da tela: o foco vai ao primeiro campo com erro. */
 const signUpFields = ['name', 'email', 'password', 'passwordAgain'] as const
@@ -13,7 +14,6 @@ export type SignUpErrors = Partial<Record<SignUpField, string>>
 export const noProblems: SignUpProblems = { name: [], email: [], password: [], passwordAgain: [] }
 
 export const MAXIMUM_NAME_LENGTH = 120
-export const MAXIMUM_EMAIL_LENGTH = 254
 
 const UNSTORABLE_CHARACTER = 'Há um caractere que não podemos guardar. Apague e escreva de novo.'
 
@@ -24,8 +24,7 @@ const nameMessages: Record<string, string> = {
 }
 
 const emailMessages: Record<string, string> = {
-  REQUIRED: 'Escreva seu e-mail.',
-  INCOMPLETE: 'O e-mail está incompleto. Escreva como neste exemplo: nome@exemplo.com',
+  ...commonEmailMessages,
   TOO_LONG: `O e-mail está longo demais. Use até ${MAXIMUM_EMAIL_LENGTH} caracteres.`,
   INVALID_CHARACTER: UNSTORABLE_CHARACTER,
   ALREADY_USED: 'Já existe uma conta com este e-mail.',
@@ -35,7 +34,7 @@ const emailMessages: Record<string, string> = {
 export function checkSignUp(values: SignUpValues): SignUpProblems {
   return {
     name: values.name.trim() === '' ? ['REQUIRED'] : [],
-    email: checkEmail(values.email.trim()),
+    email: checkEmail(values.email),
     password: findPasswordProblems(values.password),
     passwordAgain: checkPasswordAgain(values),
   }
@@ -74,10 +73,5 @@ function describePasswordAgain(problems: string[], isPasswordVisible: boolean): 
   if (problems.length === 0) return undefined
   if (problems.includes('REQUIRED')) return 'Escreva a senha de novo.'
   const sentence = 'As duas senhas não são iguais.'
-  return isPasswordVisible ? sentence : `${sentence} Toque no olho para comparar.`
-}
-
-function checkEmail(email: string): string[] {
-  if (email === '') return ['REQUIRED']
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? [] : ['INCOMPLETE']
+  return isPasswordVisible ? sentence : `${sentence} ${SHOW_PASSWORD_HINT} para comparar.`
 }

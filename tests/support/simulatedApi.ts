@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Route } from '@playwright/test'
-import type { CreateAccountRequest, Session } from '../../src/api/accounts'
+import type { CreateAccountRequest, Session, SignInRequest } from '../../src/api/accounts'
 import type { components } from '../../src/api/schema'
 
 type Problem = components['schemas']['Problem']
@@ -8,9 +9,12 @@ type Problem = components['schemas']['Problem']
 export class SimulatedApi {
   readonly receivedSignUps: CreateAccountRequest[] = []
   readonly receivedHeaders: Record<string, string>[] = []
+  readonly receivedSignIns: SignInRequest[] = []
   readonly receivedSignOuts: Record<string, string>[] = []
+  private readonly accounts = new Map<string, { password: string; session: Session }>()
   private session: Session | null = null
   private answerSignUp: (route: Route) => Promise<void> = (route) => this.createAccount(route)
+  private answerSignIn: (route: Route) => Promise<void> = (route) => this.signIn(route)
   private answerSignOut: (route: Route) => Promise<void> = (route) => this.closeAccount(route)
   private readReleased = Promise.resolve()
   private isDown = false
@@ -20,15 +24,23 @@ export class SimulatedApi {
 
   static async start(context: BrowserContext): Promise<SimulatedApi> {
     const api = new SimulatedApi(context)
-    await context.route('**/api/v1/session', (route) =>
-      route.request().method() === 'DELETE' ? api.receiveSignOut(route) : api.answerSession(route),
-    )
+    await context.route('**/api/v1/session', (route) => {
+      const method = route.request().method()
+      if (method === 'DELETE') return api.receiveSignOut(route)
+      return method === 'POST' ? api.receiveSignIn(route) : api.answerSession(route)
+    })
     await context.route('**/api/v1/accounts', (route) => api.receiveSignUp(route))
     return api
   }
 
-  openAccount(accountName: string) {
-    this.session = { accountName }
+  /** O mesmo nome é a mesma conta, a não ser que o teste dê outro identificador. */
+  openAccount(accountName: string, accountId = accountName) {
+    this.session = { accountId, accountName }
+  }
+
+  /** A conta existe, mas não está aberta. */
+  registerAccount(email: string, password: string, accountName: string, accountId = accountName) {
+    this.accounts.set(email, { password, session: { accountId, accountName } })
   }
 
   /** A sessão acaba no servidor, e nenhuma aba fica sabendo. */
@@ -75,6 +87,35 @@ export class SimulatedApi {
     return release
   }
 
+  holdSignIns(): () => void {
+    const { released, release } = createGate()
+    this.answerSignIn = async (route) => {
+      await released
+      await this.signIn(route)
+    }
+    return release
+  }
+
+  /** A conta é aberta na hora, mas a resposta só chega depois. */
+  delaySignInAnswers(): () => void {
+    const { released, release } = createGate()
+    this.answerSignIn = (route) => this.signIn(route, released)
+    return release
+  }
+
+  /** A conta é aberta, mas a conexão cai antes de a resposta chegar. Só na primeira vez. */
+  loseFirstSignInAnswer() {
+    this.answerSignIn = async (route) => {
+      this.answerSignIn = (next) => this.signIn(next)
+      this.session = this.findAccount(route) ?? this.session
+      await route.abort('connectionreset')
+    }
+  }
+
+  neverAnswerSignIns() {
+    this.answerSignIn = () => new Promise(() => {})
+  }
+
   holdSignOuts(): () => void {
     const { released, release } = createGate()
     this.answerSignOut = async (route) => {
@@ -117,6 +158,13 @@ export class SimulatedApi {
     await this.answerSignUp(route)
   }
 
+  private async receiveSignIn(route: Route) {
+    this.receivedSignIns.push(route.request().postDataJSON())
+    this.receivedHeaders.push(route.request().headers())
+    if (await this.isOutOfReach(route)) return
+    await this.answerSignIn(route)
+  }
+
   private async receiveSignOut(route: Route) {
     this.receivedSignOuts.push(route.request().headers())
     if (await this.isOutOfReach(route)) return
@@ -125,10 +173,28 @@ export class SimulatedApi {
 
   private async createAccount(route: Route, released = Promise.resolve()) {
     const { name } = route.request().postDataJSON() as CreateAccountRequest
-    const session = { accountName: name.trim() }
+    const session = { accountId: randomUUID(), accountName: name.trim() }
     this.session = session
     await released
     await route.fulfill({ status: 201, json: session })
+  }
+
+  /** Toda recusa é igual e não mexe na conta que já estava aberta. */
+  private async signIn(route: Route, released = Promise.resolve()) {
+    const session = this.findAccount(route)
+    if (!session) {
+      const problem: Problem = { status: 401, title: 'Recusado', detail: 'Não confere.', errors: [] }
+      return route.fulfill({ status: 401, contentType: 'application/problem+json', body: JSON.stringify(problem) })
+    }
+    this.session = session
+    await released
+    await route.fulfill({ status: 201, json: session })
+  }
+
+  private findAccount(route: Route): Session | undefined {
+    const { email, password } = route.request().postDataJSON() as SignInRequest
+    const account = this.accounts.get(email.trim().toLowerCase())
+    return account?.password === password ? account.session : undefined
   }
 
   private async closeAccount(route: Route) {

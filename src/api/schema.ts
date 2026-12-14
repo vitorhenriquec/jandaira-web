@@ -13,7 +13,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cria a conta e abre a sessão, em um cookie. */
+        /** Cria a conta e abre a sessão, em um cookie, e fecha a que estava aberta neste navegador. */
         post: operations["createAccount"];
         delete?: never;
         options?: never;
@@ -31,7 +31,8 @@ export interface paths {
         /** Diz quem está com a conta aberta neste navegador. */
         get: operations["readSession"];
         put?: never;
-        post?: never;
+        /** Abre a conta com e-mail e senha, em um cookie, e fecha a que estava aberta neste navegador. */
+        post: operations["signIn"];
         /** Fecha a conta neste navegador e apaga o cookie da sessão. */
         delete: operations["closeSession"];
         options?: never;
@@ -67,9 +68,19 @@ export interface components {
             errors: components["schemas"]["FieldError"][];
         };
         Session: {
+            /** @description Diz se a conta é a mesma, porque duas pessoas podem ter o mesmo nome. */
+            accountId: components["schemas"]["UUID"];
             /** @description Nome da pessoa que está com a conta aberta. */
             accountName: string;
         };
+        SignInRequest: {
+            /** @description Maiúsculas e espaços nas pontas não fazem diferença. */
+            email: string;
+            /** @description A regra da senha não é conferida aqui. */
+            password: string;
+        };
+        /** Format: uuid */
+        UUID: string;
     };
     responses: never;
     parameters: never;
@@ -166,6 +177,60 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    signIn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Conta aberta. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description O corpo do pedido não está no formato esperado. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O e-mail ou a senha não confere. A resposta não diz qual dos dois. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
         };
     };

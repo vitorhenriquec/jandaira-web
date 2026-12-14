@@ -1,14 +1,15 @@
-import { type FormEvent, type MouseEvent, useRef, useState } from 'react'
+import { type FormEvent, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Navigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
+import { MAXIMUM_EMAIL_LENGTH } from '../accounts/emailCheck'
 import { findPasswordProblems } from '../accounts/passwordRule'
+import { describeSendingFailure } from '../accounts/sendingFailure'
 import { useSession } from '../accounts/SessionProvider'
 import {
   checkPasswordAgain,
   checkSignUp,
   describeProblems,
   findFirstWithProblem,
-  MAXIMUM_EMAIL_LENGTH,
   MAXIMUM_NAME_LENGTH,
   noProblems,
   readRefusal,
@@ -16,16 +17,13 @@ import {
   type SignUpProblems,
   type SignUpValues,
 } from '../accounts/signUpForm'
+import { usePasswordVisibility } from '../accounts/usePasswordVisibility'
 import { createAccount } from '../api/accounts'
 import { ApiFailure } from '../api/client'
+import { AccountForm } from '../components/AccountForm'
 import { FormField } from '../components/FormField'
+import { PasswordField } from '../components/PasswordField'
 import { PasswordRules } from '../components/PasswordRules'
-import { PasswordVisibilityButton } from '../components/PasswordVisibilityButton'
-
-const OFFLINE_MESSAGE =
-  'Sem internet, não dá para continuar. O que você escreveu está aqui. Tente de novo quando a internet voltar.'
-const SERVER_MESSAGE =
-  'Não conseguimos falar com a Jandaira. O que você escreveu está aqui. Tente de novo em alguns minutos.'
 
 const emptyForm: SignUpValues = { name: '', email: '', password: '', passwordAgain: '' }
 
@@ -44,16 +42,13 @@ export function CreateAccount() {
 
 function SignUpForm() {
   const { values, problems, failure, isSending, form, change, showProblems, submit } = useSignUp()
-  const [isPasswordVisible, setIsPasswordVisible] = useState(false)
-  const errors = describeProblems(problems, isPasswordVisible)
+  const password = usePasswordVisibility()
+  const errors = describeProblems(problems, password.isVisible)
   // O que só a API recusou também aparece nas regras.
   const passwordProblems = problems.password.length > 0 ? problems.password : findPasswordProblems(values.password)
-  const passwordType = isPasswordVisible ? 'text' : 'password'
 
-  // Um campo com a senha à mostra é texto comum, e o navegador poderia guardá-lo no aparelho.
   function hidePasswordAndSubmit(event: FormEvent) {
-    // Sem flushSync, o envio começaria antes de o campo mudar na tela.
-    flushSync(() => setIsPasswordVisible(false))
+    password.hideNow()
     void submit(event)
   }
 
@@ -71,8 +66,14 @@ function SignUpForm() {
   })
 
   return (
-    <form ref={form} className="form" noValidate onSubmit={hidePasswordAndSubmit}>
-      <p className="form-note">Preencha todos os campos.</p>
+    <AccountForm
+      ref={form}
+      onSubmit={hidePasswordAndSubmit}
+      submitLabel="Criar conta"
+      sendingLabel="Criando sua conta…"
+      isSending={isSending}
+      failure={failure}
+    >
       <FormField
         {...fieldProps('name')}
         label="Seu nome"
@@ -87,57 +88,55 @@ function SignUpForm() {
         type="email"
         autoComplete="email"
         maxLength={MAXIMUM_EMAIL_LENGTH}
-      />
-      <FormField
+      >
+        {problems.email.includes('ALREADY_USED') && <SignInWithEmailButton email={values.email} />}
+      </FormField>
+      <PasswordField
         {...fieldProps('password')}
         label="Crie uma senha"
-        type={passwordType}
         autoComplete="new-password"
         describedBy="regras-da-senha"
         isInvalid={problems.password.length > 0}
         onBlur={checkPasswordOnLeave}
-        action={
-          <PasswordVisibilityButton
-            isVisible={isPasswordVisible}
-            onToggle={() => setIsPasswordVisible(!isPasswordVisible)}
-          />
-        }
+        isVisible={password.isVisible}
+        onToggleVisibility={password.toggle}
       >
         <PasswordRules
           id="regras-da-senha"
           password={values.password}
           problems={passwordProblems}
-          isPasswordVisible={isPasswordVisible}
+          isPasswordVisible={password.isVisible}
         />
-      </FormField>
-      <FormField
+      </PasswordField>
+      <PasswordField
         {...fieldProps('passwordAgain')}
         label="Escreva a senha de novo"
-        type={passwordType}
         autoComplete="new-password"
+        isVisible={password.isVisible}
         onBlur={() => values.passwordAgain && showProblems('passwordAgain', checkPasswordAgain(values))}
       />
-      <div role="alert">{failure && <p className="error-text">{failure}</p>}</div>
-      <button type="submit" className="button" onMouseDown={keepFieldFocused}>
-        Criar conta
-      </button>
-      <p role="status" className="form-status">
-        {isSending && 'Criando sua conta…'}
-      </p>
-    </form>
+    </AccountForm>
   )
 }
 
-/**
- * No clique, o campo perderia o foco, um erro apareceria acima do botão e ele fugiria do ponteiro
- * antes de o clique terminar.
- */
-function keepFieldFocused(event: MouseEvent) {
-  event.preventDefault()
+function SignInWithEmailButton({ email }: { email: string }) {
+  const { rememberEmail } = useSession()
+  const navigate = useNavigate()
+
+  function openSignIn() {
+    rememberEmail(email.trim())
+    navigate('/entrar')
+  }
+
+  return (
+    <button type="button" className="button button-secondary field-follow-up" onClick={openSignIn}>
+      Entrar com este e-mail
+    </button>
+  )
 }
 
 function useSignUp() {
-  const { openSession, refreshSession } = useSession()
+  const { receiveSession } = useSession()
   const [values, setValues] = useState(emptyForm)
   const [problems, setProblems] = useState(noProblems)
   const [failure, setFailure] = useState<string>()
@@ -168,7 +167,7 @@ function useSignUp() {
     const refusal = readRefusal(error.fieldErrors)
     const first = findFirstWithProblem(refusal)
     if (first) return showAllAndFocusFirst(refusal, first)
-    setFailure(error.reason === 'offline' ? OFFLINE_MESSAGE : SERVER_MESSAGE)
+    setFailure(describeSendingFailure(error))
   }
 
   async function sendToApi() {
@@ -177,9 +176,7 @@ function useSignUp() {
     try {
       const { name, email, password } = values
       const session = await createAccount({ name, email, password })
-      // Se o formulário sumiu durante o envio, a pessoa pode já ter saído em outra aba: só a API sabe.
-      if (form.current) openSession(session)
-      else await refreshSession()
+      await receiveSession(session, form.current !== null)
     } catch (error) {
       showFailure(error)
     } finally {

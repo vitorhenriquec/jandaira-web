@@ -1,18 +1,11 @@
-import { type BrowserContext, expect, type Page, test } from '@playwright/test'
-import { newEmail, signUp } from '../support/realAccount'
+import { expect, type Page, test } from '@playwright/test'
+import { newEmail, readSessionCode, signUp } from '../support/realAccount'
 
 const ANOTHER_SITE = 'http://localhost/saude'
-const SESSION_COOKIE = '__Host-jandaira-session'
 
 const signOutButton = (page: Page) => page.getByRole('button', { name: 'Sair', exact: true })
 const signedOutTitle = (page: Page) => page.getByRole('heading', { level: 1, name: 'Você saiu da Jandaira' })
 const createAccountLink = (page: Page) => page.getByRole('banner').getByRole('link', { name: 'Criar conta' })
-
-async function readSessionCode(context: BrowserContext): Promise<string> {
-  const cookie = (await context.cookies()).find(({ name }) => name === SESSION_COOKIE)
-  if (!cookie) throw new Error('A conta precisa estar aberta')
-  return cookie.value
-}
 
 /** Tudo o que o site guardou no aparelho, com o conteúdo de cada arquivo do Cache Storage. */
 async function readDevice(page: Page) {
@@ -62,7 +55,7 @@ test('Ana signs out, and the next person finds nothing about her', async ({ page
   await page.goBack()
   await expect(signedOutTitle(page)).toBeVisible()
   await lessonsTab.goto('/minhas-aulas')
-  await expect(lessonsTab).toHaveURL('/')
+  await expect(lessonsTab).toHaveURL('/entrar?voltar=%2Fminhas-aulas')
 
   await signUp(page, 'Bia Lima', newEmail())
   await expect(page.getByText('Você entrou como Bia Lima.')).toBeVisible()
@@ -123,7 +116,7 @@ test('"back" from another site does not show the account in the page that was fr
   // O goBack do Playwright não termina quando a página volta do bfcache.
   await page.evaluate(() => history.back())
 
-  await expect(page).toHaveURL('/')
+  await expect(page).toHaveURL('/entrar?voltar=%2Fminhas-aulas')
   await expect(createAccountLink(page)).toBeVisible()
   const shown = await page.evaluate(() => (window as unknown as { shown?: string[] }).shown)
   expect(shown?.[0], 'a página precisa voltar congelada, e não abrir de novo').toContain('Abrindo…')
