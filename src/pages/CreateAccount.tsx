@@ -43,7 +43,9 @@ export function CreateAccount() {
 function SignUpForm() {
   const { values, problems, failure, isSending, form, change, showProblems, submit } = useSignUp()
   const [isPasswordVisible, setIsPasswordVisible] = useState(false)
-  const errors = describeProblems(problems, values.password, isPasswordVisible)
+  const errors = describeProblems(problems, isPasswordVisible)
+  // O que só a API recusou também aparece nas regras.
+  const passwordProblems = problems.password.length > 0 ? problems.password : findPasswordProblems(values.password)
   const passwordType = isPasswordVisible ? 'text' : 'password'
 
   const fieldProps = (name: SignUpField) => ({
@@ -76,6 +78,7 @@ function SignUpForm() {
         type={passwordType}
         autoComplete="new-password"
         describedBy="regras-da-senha"
+        isInvalid={problems.password.length > 0}
         onBlur={() => values.password && showProblems('password', findPasswordProblems(values.password))}
         action={
           <PasswordVisibilityButton
@@ -84,7 +87,12 @@ function SignUpForm() {
           />
         }
       >
-        <PasswordRules id="regras-da-senha" password={values.password} />
+        <PasswordRules
+          id="regras-da-senha"
+          password={values.password}
+          problems={passwordProblems}
+          isPasswordVisible={isPasswordVisible}
+        />
       </FormField>
       <FormField
         {...fieldProps('passwordAgain')}

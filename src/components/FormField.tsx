@@ -10,6 +10,8 @@ interface FormFieldProps {
   onChange: (value: string) => void
   onBlur?: () => void
   error?: string
+  /** Para o campo que mostra o erro em outro lugar, e não na frase abaixo dele. */
+  isInvalid?: boolean
   help?: string
   maxLength?: number
   /** Identificador de outro texto que o leitor de tela lê ao entrar no campo. */
@@ -24,6 +26,7 @@ export function FormField({
   label,
   help,
   error,
+  isInvalid = error !== undefined,
   describedBy,
   action,
   children,
@@ -36,7 +39,7 @@ export function FormField({
       type={type}
       className="field"
       aria-describedby={describedBy}
-      isInvalid={error !== undefined}
+      isInvalid={isInvalid}
       isRequired
       validationBehavior="aria"
     >
@@ -56,7 +59,7 @@ export function FormField({
         />
         {action}
       </div>
-      <FieldError className="error-text">{error}</FieldError>
+      {error && <FieldError className="error-text">{error}</FieldError>}
       {children}
     </TextField>
   )

@@ -11,7 +11,7 @@ interface PageUnderTest {
   prepare?: (page: Page) => Promise<void>
 }
 
-/** Deixa as regras no estado pedido, com a mensagem de erro se a senha for recusada. */
+/** Deixa as regras no estado pedido. */
 async function leavePassword(page: Page, password: string, isVisible: boolean) {
   await page.getByLabel('Crie uma senha').fill(password)
   await page.getByLabel('Crie uma senha').press('Tab')

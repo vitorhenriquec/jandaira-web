@@ -9,6 +9,7 @@
   --text: #2b2b2b;
   --muted-text: #4a4a4a;
   --red: #b3261e; /* erro, sempre junto de palavras */
+  --green: #1b6e3c; /* certo, sempre junto de palavras */
   --border: #767676;
 
   --space-1: 0.5rem;
@@ -270,23 +271,22 @@ a {
 }
 
 .password-rule svg {
-  color: var(--muted-text);
-  stroke-width: 2;
+  stroke-width: 2.5;
 }
 
-.password-rule-state {
-  color: var(--muted-text);
+/* Vermelho para o que falta e verde para o que está certo; o ícone e a palavra também mudam. */
+.password-rule :is(svg, .password-rule-state) {
+  color: var(--red);
+  font-weight: 700;
 }
 
 .password-rule-met :is(svg, .password-rule-state) {
-  color: var(--blue);
-  font-weight: 700;
+  color: var(--green);
 }
 
-.password-rule-repeated :is(svg, .password-rule-state),
-.field[data-invalid] .password-rule-missing :is(svg, .password-rule-state) {
+.password-rule-hint {
+  grid-column: 2 / -1;
   color: var(--red);
-  font-weight: 700;
 }
 
 .cards {

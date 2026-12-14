@@ -1,5 +1,5 @@
 import type { FieldError } from '../api/client'
-import { describePasswordProblems, findPasswordProblems, isPasswordProblem } from './passwordRule'
+import { findPasswordProblems, isPasswordProblem } from './passwordRule'
 
 /** Na ordem da tela: o foco vai ao primeiro campo com erro. */
 const signUpFields = ['name', 'email', 'password', 'passwordAgain'] as const
@@ -61,15 +61,11 @@ export function findFirstWithProblem(problems: SignUpProblems): SignUpField | un
   return signUpFields.find((field) => problems[field].length > 0)
 }
 
-export function describeProblems(
-  problems: SignUpProblems,
-  password: string,
-  isPasswordVisible: boolean,
-): SignUpErrors {
+/** A senha fica de fora: quem diz o que falta nela é a caixa das regras. */
+export function describeProblems(problems: SignUpProblems, isPasswordVisible: boolean): SignUpErrors {
   return {
     name: nameMessages[problems.name[0] ?? ''],
     email: emailMessages[problems.email[0] ?? ''],
-    password: describePasswordProblems(problems.password, password, isPasswordVisible) || undefined,
     passwordAgain: describePasswordAgain(problems.passwordAgain, isPasswordVisible),
   }
 }
