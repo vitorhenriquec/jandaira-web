@@ -7,16 +7,20 @@ interface PasswordVisibilityButtonProps {
 }
 
 /**
- * Olho aberto: a senha está à mostra. Olho fechado: está escondida. O nome, para o leitor de tela e
- * para quem passa o mouse, diz o que o toque faz; como ele muda, dispensa aria-pressed.
+ * Olho aberto: a senha está à mostra. Olho fechado: está escondida. O nome diz o que o toque faz e
+ * aparece com o mouse ou o teclado sobre o olho; como ele muda, dispensa aria-pressed.
  */
 export function PasswordVisibilityButton({ isVisible, onToggle }: PasswordVisibilityButtonProps) {
   const name = isVisible ? 'Esconder a senha' : 'Mostrar a senha'
   return (
-    <button type="button" className="field-button" aria-label={name} title={name} onClick={onToggle}>
+    <button type="button" className="field-button" aria-label={name} onClick={onToggle}>
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
         <path d={isVisible ? OPEN_EYE : CLOSED_EYE} />
       </svg>
+      {/* O leitor de tela já lê o nome do botão. */}
+      <span className="tooltip" aria-hidden="true">
+        {name}
+      </span>
     </button>
   )
 }

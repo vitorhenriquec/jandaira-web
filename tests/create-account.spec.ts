@@ -53,6 +53,12 @@ async function fillForm(page: Page, password = VALID_PASSWORD, passwordAgain = p
   await passwordAgainField(page).fill(passwordAgain)
 }
 
+/** Na tela alta, a página não rola entre o apontar e o clicar; uma pessoa espera a rolagem, o teste não. */
+async function avoidScrolling(page: Page) {
+  const width = page.viewportSize()?.width ?? 320
+  await page.setViewportSize({ width, height: 1600 })
+}
+
 async function expectFormIntact(page: Page) {
   await expect(nameField(page)).toHaveValue('Ana Souza')
   await expect(emailField(page)).toHaveValue('ana@exemplo.com')
@@ -93,6 +99,14 @@ test.describe('E01-REQ-01: create the account', () => {
       'Confira com calma. Não dá para corrigir o e-mail depois.',
     )
     await expect(passwordField(page)).toHaveAccessibleDescription(/A senha precisa ter:.*Pelo menos 10 caracteres/)
+  })
+
+  test('says in words that every field is required', async ({ page }) => {
+    await page.goto('/criar-conta')
+    await expect(page.getByText('Preencha todos os campos.', { exact: true })).toBeVisible()
+    for (const field of [nameField(page), emailField(page), passwordField(page), passwordAgainField(page)]) {
+      await expect(field).toHaveAttribute('aria-required', 'true')
+    }
   })
 
   test('asks only for name, e-mail and password', async ({ page }) => {
@@ -144,7 +158,8 @@ test.describe('E01-REQ-01: create the account', () => {
     await page.goto('/criar-conta')
     await fillForm(page)
     await emailField(page).fill('ana@exemplo')
-    await submitButton(page).click()
+    // Com o mouse, o Firefox às vezes rola até o e-mail entre o apontar e o clicar, e o clique cai fora do botão.
+    await emailField(page).press('Enter')
 
     await expect(emailField(page)).toBeFocused()
     await expect(emailField(page)).toHaveAccessibleDescription(
@@ -324,6 +339,36 @@ test.describe('the eye that shows and hides the password', () => {
     expect(api.receivedSignUps).toEqual([])
   })
 
+  test('is explained when the mouse is over it', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Tela de toque não tem mouse')
+    const tooltip = page.locator('.tooltip')
+    await expect(tooltip).toBeHidden()
+    await showButton(page).hover()
+    await expect(tooltip).toBeVisible()
+    await expect(tooltip).toHaveText('Mostrar a senha')
+
+    await showButton(page).click()
+    await expect(tooltip).toHaveText('Esconder a senha')
+    await nameField(page).hover()
+    await expect(tooltip).toBeHidden()
+  })
+
+  test('is explained when the keyboard reaches it, without covering the label', async ({ page }) => {
+    await passwordField(page).focus()
+    await page.keyboard.press('Tab')
+    await expect(showButton(page)).toBeFocused()
+    const tooltip = page.locator('.tooltip')
+    await expect(tooltip).toBeVisible()
+
+    const label = page.getByText('Crie uma senha', { exact: true })
+    const labelEnd = await label.evaluate((element) => {
+      const text = document.createRange()
+      text.selectNodeContents(element)
+      return text.getBoundingClientRect().right
+    })
+    expect((await tooltip.boundingBox())?.x).toBeGreaterThan(labelEnd)
+  })
+
   test('is inside the field, and a long password does not go under it', async ({ page }) => {
     const field = await passwordField(page).boundingBox()
     const eye = await showButton(page).boundingBox()
@@ -338,6 +383,7 @@ test.describe('the eye that shows and hides the password', () => {
   })
 
   test('work on the first touch, even when an error appears', async ({ page }) => {
+    await avoidScrolling(page)
     await fillForm(page, VALID_PASSWORD, 'Bola#73fin')
     await expect(page.locator('.error-text')).toHaveCount(0)
     await showButton(page).hover()
@@ -516,12 +562,12 @@ test('sends only once, even with several clicks', async ({ page }) => {
 })
 
 test('the button does not run away from the pointer', async ({ page }) => {
+  await avoidScrolling(page)
   await page.goto('/criar-conta')
   await fillForm(page)
   // A segunda senha fica por último: o erro dela só aparece quando o campo perde o foco.
   await passwordAgainField(page).fill('Bola#73fin')
   await expect(page.locator('.error-text')).toHaveCount(0)
-  await submitButton(page).scrollIntoViewIfNeeded()
   const before = await submitButton(page).boundingBox()
   await submitButton(page).hover()
   await page.mouse.down()

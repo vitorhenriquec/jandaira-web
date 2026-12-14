@@ -64,6 +64,7 @@ function SignUpForm() {
 
   return (
     <form ref={form} className="form" noValidate onSubmit={hidePasswordAndSubmit}>
+      <p className="form-note">Preencha todos os campos.</p>
       <FormField
         {...fieldProps('name')}
         label="Seu nome"

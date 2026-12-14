@@ -188,6 +188,10 @@ a {
   gap: var(--space-3);
 }
 
+.form-note {
+  margin: 0;
+}
+
 .field-label {
   display: block;
   margin-bottom: 0.375rem; /* o contorno do foco não encosta no rótulo */
@@ -238,6 +242,7 @@ a {
   background: none;
   border: 0;
   color: var(--blue);
+  font-family: inherit;
   cursor: pointer;
 }
 
@@ -245,6 +250,33 @@ a {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Fica na linha do rótulo, no fim dela, para não cobrir nada. */
+.tooltip {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-end: 0;
+  visibility: hidden;
+  padding: 0.125rem 0.5rem;
+  background: var(--text);
+  border: 1px solid transparent; /* aparece no modo de alto contraste */
+  border-radius: 4px;
+  color: var(--white);
+  font-size: 1rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.field-button:focus-visible .tooltip {
+  visibility: visible;
+}
+
+/* No toque, o navegador manteria a descrição aberta depois de o dedo sair. */
+@media (hover: hover) {
+  .field-button:hover .tooltip {
+    visibility: visible;
+  }
 }
 
 .field-input[aria-invalid='true'] {
