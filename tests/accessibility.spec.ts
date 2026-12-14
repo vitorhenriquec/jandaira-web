@@ -122,7 +122,10 @@ for (const { name, path, title, signedInAs, isApiDown, prepare } of pages) {
     test('links, buttons and fields are at least 44 px tall', async ({ page }) => {
       const targets = page.locator('a:not(.skip-link), button, input')
       for (const target of await targets.all()) {
-        expect((await target.boundingBox())?.height, await target.evaluate((element) => element.outerHTML)).toBeGreaterThanOrEqual(44)
+        const height = (await target.boundingBox())?.height ?? 0
+        // O Firefox mede 43,99998 onde há 44.
+        const rounded = Math.round(height * 100) / 100
+        expect(rounded, await target.evaluate((element) => element.outerHTML)).toBeGreaterThanOrEqual(44)
       }
     })
   })

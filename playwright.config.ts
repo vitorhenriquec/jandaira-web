@@ -13,6 +13,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     { name: 'mobile', use: { ...devices['Pixel 7'] } },
     // Só a resolução do iPhone: o navegador continua sendo o Chromium.
     { name: 'iphone', use: { ...devices['iPhone 15'], browserName: 'chromium' } },
