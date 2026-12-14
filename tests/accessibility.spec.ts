@@ -1,17 +1,78 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
+import { SimulatedApi } from './support/simulatedApi'
 
-// Toda página nova entra nesta lista.
-const pages = [
-  { path: '/', title: 'Início | Jandaira' },
-  { path: '/endereco-que-nao-existe', title: 'Página não encontrada | Jandaira' },
+interface PageUnderTest {
+  name: string
+  path: string
+  title: string
+  signedInAs?: string
+  isApiDown?: boolean
+  prepare?: (page: Page) => Promise<void>
+}
+
+// Toda página nova entra nesta lista, também com os erros na tela.
+const pages: PageUnderTest[] = [
+  { name: 'home', path: '/', title: 'Início | Jandaira' },
+  {
+    name: 'home with an open account',
+    path: '/',
+    title: 'Início | Jandaira',
+    signedInAs: 'Ana Souza',
+    prepare: (page) => expect(page.getByRole('link', { name: 'Minhas aulas' })).toBeVisible(),
+  },
+  { name: 'not found', path: '/endereco-que-nao-existe', title: 'Página não encontrada | Jandaira' },
+  { name: 'create account', path: '/criar-conta', title: 'Criar conta | Jandaira' },
+  {
+    name: 'create account with errors',
+    path: '/criar-conta',
+    title: 'Criar conta | Jandaira',
+    prepare: async (page) => {
+      await page.getByLabel('Crie uma senha').fill('aa')
+      await page.getByRole('button', { name: 'Criar conta' }).click()
+      await expect(page.getByText('Escreva seu nome.')).toBeVisible()
+    },
+  },
+  {
+    name: 'create account with the API down',
+    path: '/criar-conta',
+    title: 'Criar conta | Jandaira',
+    isApiDown: true,
+    prepare: async (page) => {
+      await page.getByLabel('Seu nome').fill('Ana Souza')
+      await page.getByLabel('Seu e-mail').fill('ana@exemplo.com')
+      await page.getByLabel('Crie uma senha').fill('Bola#73fim')
+      await page.getByLabel('Escreva a senha de novo').fill('Bola#73fim')
+      await page.getByRole('button', { name: 'Criar conta' }).click()
+      await expect(page.getByRole('alert')).toContainText('Não conseguimos falar com a Jandaira.')
+    },
+  },
+  {
+    name: 'my lessons',
+    path: '/minhas-aulas',
+    title: 'Minhas aulas | Jandaira',
+    // Sem espaço, o nome mais longo que cabe não pode empurrar a página para o lado.
+    signedInAs: 'A'.repeat(120),
+    prepare: (page) => expect(page.getByText('Você entrou como')).toBeVisible(),
+  },
+  {
+    name: 'my lessons with the API down',
+    path: '/minhas-aulas',
+    title: 'Minhas aulas | Jandaira',
+    isApiDown: true,
+    prepare: (page) => expect(page.getByRole('alert')).toBeVisible(),
+  },
 ]
 
-for (const { path, title } of pages) {
-  test.describe(path, () => {
+for (const { name, path, title, signedInAs, isApiDown, prepare } of pages) {
+  test.describe(name, () => {
     test.beforeEach(async ({ page }) => {
+      const api = await SimulatedApi.start(page)
+      if (signedInAs) api.openAccount(signedInAs)
+      if (isApiDown) api.goDown()
       await page.goto(path)
       await expect(page).toHaveTitle(title)
+      await prepare?.(page)
     })
 
     test('has no WCAG 2.2 A or AA violation', async ({ page }) => {
@@ -32,10 +93,10 @@ for (const { path, title } of pages) {
       )
     })
 
-    test('links and buttons are at least 44 px tall', async ({ page }) => {
-      const targets = page.locator('a:not(.skip-link), button')
+    test('links, buttons and fields are at least 44 px tall', async ({ page }) => {
+      const targets = page.locator('a:not(.skip-link), button, input')
       for (const target of await targets.all()) {
-        expect((await target.boundingBox())?.height, await target.innerText()).toBeGreaterThanOrEqual(44)
+        expect((await target.boundingBox())?.height, await target.evaluate((element) => element.outerHTML)).toBeGreaterThanOrEqual(44)
       }
     })
   })
@@ -43,19 +104,21 @@ for (const { path, title } of pages) {
 
 test('the keyboard reaches the content on the first Tab', async ({ page }) => {
   await page.goto('/')
-  await page.keyboard.press('Tab')
   const skipLink = page.getByRole('link', { name: 'Ir para o conteúdo' })
+  // Em máquina lenta, o Tab chegaria antes de a página ser desenhada e se perderia.
+  await expect(skipLink).toBeAttached()
+  await page.keyboard.press('Tab')
   await expect(skipLink).toBeFocused()
   await expect(skipLink).toBeInViewport()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('main')).toBeFocused()
 })
 
-test('changing pages moves the focus to the content', async ({ page }) => {
+test('changing pages moves the focus to the title', async ({ page }) => {
   await page.goto('/endereco-que-nao-existe')
   await page.getByRole('link', { name: 'Voltar para o início' }).click()
   await expect(page).toHaveTitle('Início | Jandaira')
-  await expect(page.getByRole('main')).toBeFocused()
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
 })
 
 test('reduced motion disables smooth scrolling', async ({ page }) => {

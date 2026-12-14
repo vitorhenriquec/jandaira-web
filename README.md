@@ -11,8 +11,14 @@ Suba antes os serviços, na pasta `../jandaira-infra`, com `./scripts/iniciar.sh
 ```sh
 docker compose up -d --build --wait   # site em http://localhost:8080, pelo Caddy da infra
 docker compose run --rm --build tests # testes no navegador, sobre a imagem recém-construída
+docker compose run --rm journey       # cria uma conta de verdade, com a API real e por HTTPS
+docker compose run --rm api-types     # refaz src/api/schema.ts a partir da API ligada
 docker compose up dev                 # tela que se atualiza sozinha, em http://localhost:5173
 ```
+
+O modo `dev` não alcança a API, então criar conta ali sempre falha; para isso, use o endereço HTTPS de [HTTPS na sua máquina](#https-na-sua-máquina).
+
+`tests` confere os tipos, as regras (Vitest) e as telas no navegador (Playwright), com uma API simulada. O arquivo `src/api/schema.ts` é gerado: não o edite à mão.
 
 Os testes não usam os serviços da infra, só a rede dela. Se você baixou apenas este repositório, crie a rede antes com `docker network create jandaira_interna`. Para usar `jandaira-infra` depois, rode `docker compose down` e apague a rede com `docker network rm jandaira_interna`, porque a infra cria a própria.
 
@@ -21,6 +27,22 @@ Cada proposta para `develop` ou `main` roda os mesmos testes no GitHub.
 A imagem dos testes ocupa cerca de 3,6 GB, porque traz os navegadores.
 
 Classes, funções, estilos e testes têm nome em inglês. Textos, endereços das telas, comentários e documentos ficam em português.
+
+## HTTPS na sua máquina
+
+O cookie da sessão só funciona por HTTPS. Em `../jandaira-infra`, crie o arquivo `.env`, que o Git ignora, com esta linha, e rode `./scripts/iniciar.sh`:
+
+```sh
+JANDAIRA_ENDERECO=":80, https://jandaira.localhost"
+```
+
+Depois, abra `https://jandaira.localhost:8443`. O navegador avisa que não conhece o certificado, porque ele foi criado na sua máquina. `http://localhost:8080` continua funcionando.
+
+A `journey` precisa desse endereço, da infra e da API de `../jandaira-back` ligadas. Ela deixa contas no banco local. Para apagar só essas contas, rode em `../jandaira-infra`:
+
+```sh
+docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid'"
+```
 
 ## Regras de acessibilidade
 
