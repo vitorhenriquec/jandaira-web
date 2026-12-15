@@ -32,6 +32,53 @@ async function fillSignUp(page: Page) {
   await page.getByLabel('Escreva a senha de novo').fill('Bola#73fim')
 }
 
+/** Toca em "Enviar a mensagem de novo" e espera o texto que a tela mostra depois. */
+async function sendAgain(page: Page, shown: string) {
+  await page.getByRole('button', { name: 'Enviar a mensagem de novo' }).click()
+  await expect(page.getByText(shown)).toBeVisible()
+}
+
+const sendAgainStates: PageUnderTest[] = (
+  [
+    {
+      name: 'asking for the message again',
+      prepare: async (page, api) => {
+        api.holdConfirmationEmails()
+        await sendAgain(page, 'Enviando a mensagem…')
+      },
+    },
+    { name: 'message sent again', prepare: (page) => sendAgain(page, 'Mensagem enviada de novo.') },
+    {
+      name: 'too many messages asked',
+      prepare: async (page, api) => {
+        api.limitConfirmationEmails(5 * 60 * 60)
+        await sendAgain(page, 'Espere 5 horas para pedir outra mensagem.')
+      },
+    },
+    {
+      name: 'message asked without internet',
+      prepare: async (page, api) => {
+        await api.setOffline(true)
+        await sendAgain(page, 'Sem internet, não dá para continuar.')
+      },
+    },
+    {
+      name: 'message asked with the API down',
+      prepare: async (page, api) => {
+        api.goDown()
+        await sendAgain(page, 'Não conseguimos falar com a Jandaira.')
+      },
+    },
+  ] satisfies Pick<PageUnderTest, 'name' | 'prepare'>[]
+).map(({ name, prepare }) => ({
+  name: `my lessons, ${name}`,
+  path: '/minhas-aulas',
+  title: 'Minhas aulas | Jandaira',
+  signedInAs: 'Ana Souza',
+  emailToConfirm: 'ana@exemplo.com',
+  prepare,
+}))
+
 async function sendSignIn(page: Page, email: string, password: string) {
   await page.getByLabel('Seu e-mail').fill(email)
   await page.getByLabel('Sua senha').fill(password)
@@ -214,6 +261,7 @@ const pages: PageUnderTest[] = [
     emailToConfirm: LONGEST_EMAIL,
     prepare: (page) => expect(page.getByText('Conta criada. Falta confirmar o e-mail.')).toBeVisible(),
   },
+  ...sendAgainStates,
   {
     name: 'confirm the e-mail',
     path: `/confirmar-email#${LINK_CODE}`,

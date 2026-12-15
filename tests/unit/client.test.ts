@@ -36,3 +36,28 @@ describe('a link that is no longer valid (410)', () => {
     await expect(request('/api/v1/email-confirmation')).rejects.toMatchObject({ reason: 'gone' })
   })
 })
+
+describe('a refusal (401, 409, 422)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([401, 409, 422])('keeps the status %i, for the screen that tells them apart', async (status) => {
+    const problem = { status, title: 'Recusado', detail: 'Não.', errors: [] }
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(problem), { status }))
+    await expect(request('/api/v1/email-confirmation/requests')).rejects.toMatchObject({ reason: 'refused', status })
+  })
+})
+
+describe('an answer without a body', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([202, 204])('%i is null, and not a server failure', async (status) => {
+    vi.stubGlobal('fetch', async () => new Response(null, { status }))
+    await expect(request('/api/v1/email-confirmation/requests')).resolves.toBeNull()
+  })
+
+  it('an incomplete body is a server failure', async () => {
+    vi.stubGlobal('navigator', { onLine: true })
+    vi.stubGlobal('fetch', async () => new Response('{"accountId":', { status: 200 }))
+    await expect(request('/api/v1/session')).rejects.toMatchObject({ reason: 'server' })
+  })
+})

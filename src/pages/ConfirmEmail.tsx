@@ -173,7 +173,8 @@ function Gone() {
       <title>Este link não vale mais | Jandaira</title>
       <h1>Este link não vale mais</h1>
       <p ref={message} tabIndex={-1}>
-        Se você já confirmou o e-mail, é só entrar.
+        Se você já confirmou o e-mail, é só entrar. Se ainda não confirmou, entre e toque em "Enviar a mensagem de
+        novo".
       </p>
       <Link className="button" to="/entrar">
         Entrar

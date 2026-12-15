@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/email-confirmation/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pede outra mensagem de confirmação para o e-mail da conta aberta neste navegador. */
+        post: operations["requestConfirmationEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session": {
         parameters: {
             query?: never;
@@ -299,6 +316,65 @@ export interface operations {
             /** @description O link não vale mais: usado, vencido, trocado por um mais novo ou desconhecido. A resposta é a mesma nos quatro casos e não diz se a conta existe. */
             410: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    requestConfirmationEmail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pedido aceito. A mensagem sai em seguida, com um link novo, e o link anterior deixa de valer. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nenhuma conta aberta neste navegador. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O e-mail da conta já está confirmado. Nenhuma mensagem sai. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Pedidos demais para este e-mail: 1 por minuto, 5 por hora e 10 por dia, contando a mensagem do cadastro. O pedido recusado não conta. */
+            429: {
+                headers: {
+                    /** @description Quantos segundos faltam para poder pedir de novo. */
+                    "Retry-After": number;
                     [name: string]: unknown;
                 };
                 content: {
