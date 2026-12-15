@@ -232,6 +232,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Muitas entradas erradas com este e-mail nesta rede, ou nesta rede. Vale também para a senha certa, e tentar durante a espera não a aumenta. */
+            429: {
+                headers: {
+                    /** @description Quantos segundos faltam para poder tentar de novo. */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     closeSession: {

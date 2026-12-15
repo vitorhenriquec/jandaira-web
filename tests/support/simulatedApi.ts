@@ -87,6 +87,19 @@ export class SimulatedApi {
     return release
   }
 
+  /** Recusa as entradas por excesso de tentativas. Sem os segundos, a resposta chega sem Retry-After. */
+  limitSignIns(waitInSeconds?: number) {
+    const problem: Problem = { status: 429, title: 'Muitas tentativas', detail: 'Espere.', errors: [] }
+    const headers: Record<string, string> = waitInSeconds === undefined ? {} : { 'Retry-After': `${waitInSeconds}` }
+    this.answerSignIn = (route) =>
+      route.fulfill({ status: 429, headers, contentType: 'application/problem+json', body: JSON.stringify(problem) })
+  }
+
+  /** A espera acabou: cada entrada volta a valer pelo e-mail e pela senha. */
+  liftSignInLimit() {
+    this.answerSignIn = (route) => this.signIn(route)
+  }
+
   holdSignIns(): () => void {
     const { released, release } = createGate()
     this.answerSignIn = async (route) => {
