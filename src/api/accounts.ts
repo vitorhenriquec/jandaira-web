@@ -1,4 +1,4 @@
-import { ApiFailure, remove, request, send } from './client'
+import { ApiFailure, post, remove, request, send } from './client'
 import type { components } from './schema'
 
 export type CreateAccountRequest = components['schemas']['CreateAccountRequest']
@@ -45,4 +45,13 @@ export async function readEmailConfirmation(code: string): Promise<EmailConfirma
 /** Confirma o e-mail e gasta o link. Não abre a conta neste navegador. Falha com 'gone' quando o link não vale mais. */
 export async function confirmEmail(code: string): Promise<void> {
   await send('/api/v1/email-confirmation', { code })
+}
+
+/**
+ * Pede outra mensagem de confirmação para a conta aberta. A mensagem sai depois, com um link novo, e o anterior deixa
+ * de valer. Falha com 'refused' 409 se o e-mail já está confirmado, 'refused' 401 sem conta aberta e 'limited' com a
+ * espera.
+ */
+export function requestConfirmationEmail(): Promise<void> {
+  return post('/api/v1/email-confirmation/requests')
 }

@@ -394,6 +394,12 @@ a {
   margin-bottom: 0;
 }
 
+/* O botão do aviso fica do tamanho do texto, e não da largura toda. */
+.notice-form {
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
 /* Um e-mail longo quebra em qualquer ponto, sem empurrar a página para o lado. */
 .long-word {
   overflow-wrap: anywhere;

@@ -26,6 +26,10 @@ export class SimulatedApi {
   readonly receivedSignIns: SignInRequest[] = []
   readonly receivedSignOuts: Record<string, string>[] = []
   readonly receivedConfirmationRequests: ConfirmationRequest[] = []
+  /** Os cabeçalhos de cada "Enviar a mensagem de novo". */
+  readonly receivedConfirmationEmailRequests: Record<string, string>[] = []
+  private answerConfirmationEmailRequest: (route: Route) => Promise<void> = (route) =>
+    this.requestConfirmationEmail(route)
   /** Os links que ainda valem, pelo código. */
   private readonly confirmationLinks = new Map<string, EmailConfirmationDetails>()
   private answerConfirmation: (route: Route) => Promise<void> = (route) => this.confirmEmail(route)
@@ -50,6 +54,7 @@ export class SimulatedApi {
     await context.route('**/api/v1/accounts', (route) => api.receiveSignUp(route))
     await context.route('**/api/v1/email-confirmation/details', (route) => api.receiveConfirmationDetails(route))
     await context.route('**/api/v1/email-confirmation', (route) => api.receiveConfirmation(route))
+    await context.route('**/api/v1/email-confirmation/requests', (route) => api.receiveConfirmationEmailRequest(route))
     return api
   }
 
@@ -82,6 +87,33 @@ export class SimulatedApi {
     this.answerConfirmation = async (route) => {
       await released
       await this.confirmEmail(route)
+    }
+    return release
+  }
+
+  /** Recusa "Enviar a mensagem de novo" por excesso de pedidos, com a espera em Retry-After. */
+  limitConfirmationEmails(waitInSeconds: number) {
+    const problem: Problem = { status: 429, title: 'Muitos pedidos', detail: 'Espere.', errors: [] }
+    this.answerConfirmationEmailRequest = (route) =>
+      route.fulfill({
+        status: 429,
+        headers: { 'Retry-After': `${waitInSeconds}` },
+        contentType: 'application/problem+json',
+        body: JSON.stringify(problem),
+      })
+  }
+
+  /** A espera acabou: os pedidos de outra mensagem voltam a ser aceitos. */
+  resetConfirmationEmails() {
+    this.answerConfirmationEmailRequest = (route) => this.requestConfirmationEmail(route)
+  }
+
+  /** Segura os pedidos de outra mensagem até a função devolvida ser chamada. */
+  holdConfirmationEmails(): () => void {
+    const { released, release } = createGate()
+    this.answerConfirmationEmailRequest = async (route) => {
+      await released
+      await this.requestConfirmationEmail(route)
     }
     return release
   }
@@ -245,6 +277,24 @@ export class SimulatedApi {
     this.receivedConfirmationRequests.push({ url: route.request().url(), body })
     this.receivedHeaders.push(route.request().headers())
     return body.code
+  }
+
+  private async receiveConfirmationEmailRequest(route: Route) {
+    this.receivedConfirmationEmailRequests.push(route.request().headers())
+    if (await this.isOutOfReach(route)) return
+    await this.answerConfirmationEmailRequest(route)
+  }
+
+  /** Como a API: sem conta aberta, 401; com o e-mail já confirmado, 409; senão, aceita. */
+  private requestConfirmationEmail(route: Route) {
+    if (!this.session) return this.answerProblem(route, 401, 'Nenhuma conta aberta')
+    if (this.session.emailConfirmed) return this.answerProblem(route, 409, 'E-mail já confirmado')
+    return route.fulfill({ status: 202 })
+  }
+
+  private answerProblem(route: Route, status: number, title: string) {
+    const problem: Problem = { status, title, detail: title, errors: [] }
+    return route.fulfill({ status, contentType: 'application/problem+json', body: JSON.stringify(problem) })
   }
 
   /** Gasta o link e confirma a conta, sem abrir sessão. */

@@ -28,10 +28,13 @@ async function openLink(page: Page, code = CODE) {
 async function expectGone(page: Page) {
   await expect(page).toHaveTitle('Este link não vale mais | Jandaira')
   await expect(title(page)).toHaveText('Este link não vale mais')
-  await expect(page.getByText('Se você já confirmou o e-mail, é só entrar.')).toBeFocused()
+  await expect(
+    page.getByText(
+      'Se você já confirmou o e-mail, é só entrar. Se ainda não confirmou, entre e toque em "Enviar a mensagem de novo".',
+      { exact: true },
+    ),
+  ).toBeFocused()
   await expect(main(page).getByRole('link', { name: 'Entrar' })).toBeVisible()
-  // Até a 1.17, a página não cita o botão que ainda não existe.
-  await expect(page.locator('body')).not.toContainText('Enviar a mensagem de novo')
 }
 
 test.describe('E01-REQ-15: the page of the link', () => {

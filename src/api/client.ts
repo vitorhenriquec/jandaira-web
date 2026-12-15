@@ -22,19 +22,22 @@ export class ApiFailure extends Error {
     readonly fieldErrors: FieldError[] = [],
     /** Só em 'limited': quanto falta para poder tentar de novo. */
     readonly waitInSeconds = 0,
+    /** Só em 'refused': o código da recusa, para a tela que precisa separar 401 de 409. */
+    readonly status = 0,
   ) {
     super(`A API não atendeu ao pedido: ${reason}`)
   }
 }
 
-/** Lê o corpo já aberto, ou nulo se a resposta não tem corpo (204). */
+/** Lê o corpo já aberto, ou nulo se a resposta não tem corpo, como 204 e 202. */
 export async function request<Body>(path: string, options: RequestInit = {}): Promise<Body | null> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_IN_MS)
   try {
     const response = await fetch(path, { ...options, signal: controller.signal })
     if (!response.ok) throw await toFailure(response)
-    return response.status === 204 ? null : ((await response.json()) as Body)
+    const body = await response.text()
+    return body === '' ? null : (JSON.parse(body) as Body)
   } catch (error) {
     if (error instanceof ApiFailure) throw error
     // Sem resposta, resposta incompleta ou que não é da API. O navegador só sabe dizer se há rede.
@@ -52,6 +55,11 @@ export function send<Body>(path: string, content: unknown): Promise<Body | null>
   })
 }
 
+/** Envio sem corpo: o pedido é o próprio endereço, e a conta vem no cookie. */
+export async function post(path: string): Promise<void> {
+  await request(path, { method: 'POST', headers: CSRF_PROTECTION })
+}
+
 export async function remove(path: string): Promise<void> {
   await request(path, { method: 'DELETE', headers: CSRF_PROTECTION })
 }
@@ -61,7 +69,7 @@ async function toFailure(response: Response): Promise<ApiFailure> {
   if (response.status === GONE) return new ApiFailure('gone')
   if (!REFUSAL_STATUSES.includes(response.status)) return new ApiFailure('server')
   const problem = (await response.json()) as Problem
-  return new ApiFailure('refused', problem.errors)
+  return new ApiFailure('refused', problem.errors, 0, response.status)
 }
 
 /** Sem saber quanto falta, a tela não tem o que dizer sobre a espera: vale como falha do servidor. */
