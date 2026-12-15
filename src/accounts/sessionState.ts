@@ -3,7 +3,7 @@ import type { Session } from '../api/accounts'
 export type SessionState =
   | { status: 'loading' }
   // O identificador diz se a conta é a mesma: duas pessoas podem ter o mesmo nome.
-  | { status: 'open'; accountId: string; accountName: string }
+  | { status: 'open'; accountId: string; accountName: string; accountEmail: string; emailConfirmed: boolean }
   | { status: 'closed' }
   // A conta que estava aberta nesta aba fechou, por um toque em "Sair" ou porque outra pessoa entrou.
   | { status: 'signed-out' }
@@ -13,8 +13,8 @@ export type SessionState =
 /** Nulo quando nenhuma conta está aberta neste navegador. */
 export type SessionAnswer = Session | null | 'unavailable'
 
-export function openState({ accountId, accountName }: Session): SessionState {
-  return { status: 'open', accountId, accountName }
+export function openState({ accountId, accountName, accountEmail, emailConfirmed }: Session): SessionState {
+  return { status: 'open', accountId, accountName, accountEmail, emailConfirmed }
 }
 
 /**

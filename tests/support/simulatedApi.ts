@@ -1,9 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Route } from '@playwright/test'
-import type { CreateAccountRequest, Session, SignInRequest } from '../../src/api/accounts'
+import type { CreateAccountRequest, EmailConfirmationDetails, Session, SignInRequest } from '../../src/api/accounts'
 import type { components } from '../../src/api/schema'
 
 type Problem = components['schemas']['Problem']
+
+/** O mesmo Problem da API para link usado, vencido, trocado e desconhecido. */
+const GONE: Problem = {
+  status: 410,
+  title: 'Este link não vale mais',
+  detail: 'Se você já confirmou o e-mail, é só entrar.',
+  errors: [],
+}
+
+/** O endereço e o corpo de cada pedido à página do link: o código só pode estar no corpo. */
+export interface ConfirmationRequest {
+  url: string
+  body: unknown
+}
 
 /** Faz o papel da API em todas as abas do navegador, com os tipos gerados do OpenAPI. A CI não tem a API real. */
 export class SimulatedApi {
@@ -11,6 +25,10 @@ export class SimulatedApi {
   readonly receivedHeaders: Record<string, string>[] = []
   readonly receivedSignIns: SignInRequest[] = []
   readonly receivedSignOuts: Record<string, string>[] = []
+  readonly receivedConfirmationRequests: ConfirmationRequest[] = []
+  /** Os links que ainda valem, pelo código. */
+  private readonly confirmationLinks = new Map<string, EmailConfirmationDetails>()
+  private answerConfirmation: (route: Route) => Promise<void> = (route) => this.confirmEmail(route)
   private readonly accounts = new Map<string, { password: string; session: Session }>()
   private session: Session | null = null
   private answerSignUp: (route: Route) => Promise<void> = (route) => this.createAccount(route)
@@ -30,17 +48,42 @@ export class SimulatedApi {
       return method === 'POST' ? api.receiveSignIn(route) : api.answerSession(route)
     })
     await context.route('**/api/v1/accounts', (route) => api.receiveSignUp(route))
+    await context.route('**/api/v1/email-confirmation/details', (route) => api.receiveConfirmationDetails(route))
+    await context.route('**/api/v1/email-confirmation', (route) => api.receiveConfirmation(route))
     return api
   }
 
-  /** O mesmo nome é a mesma conta, a não ser que o teste dê outro identificador. */
-  openAccount(accountName: string, accountId = accountName) {
-    this.session = { accountId, accountName }
+  /**
+   * O mesmo nome é a mesma conta, a não ser que o teste dê outro identificador. Sem dizer o contrário, o e-mail
+   * já está confirmado.
+   */
+  openAccount(accountName: string, accountId = accountName, { email = 'ana@exemplo.com', emailConfirmed = true } = {}) {
+    this.session = { accountId, accountName, accountEmail: email, emailConfirmed }
   }
 
   /** A conta existe, mas não está aberta. */
   registerAccount(email: string, password: string, accountName: string, accountId = accountName) {
-    this.accounts.set(email, { password, session: { accountId, accountName } })
+    this.accounts.set(email, { password, session: { accountId, accountName, accountEmail: email, emailConfirmed: true } })
+  }
+
+  /** Um link de confirmação que vale, para a conta com este nome e e-mail. */
+  addConfirmationLink(code: string, accountName: string, accountEmail: string) {
+    this.confirmationLinks.set(code, { accountName, accountEmail })
+  }
+
+  /** A conta confirma o e-mail em outro aparelho: a próxima leitura da sessão já diz isso. */
+  confirmElsewhere() {
+    if (this.session) this.session = { ...this.session, emailConfirmed: true }
+  }
+
+  /** Segura as confirmações até a função devolvida ser chamada. */
+  holdConfirmations(): () => void {
+    const { released, release } = createGate()
+    this.answerConfirmation = async (route) => {
+      await released
+      await this.confirmEmail(route)
+    }
+    return release
   }
 
   /** A sessão acaba no servidor, e nenhuma aba fica sabendo. */
@@ -184,9 +227,43 @@ export class SimulatedApi {
     await this.answerSignOut(route)
   }
 
+  private async receiveConfirmationDetails(route: Route) {
+    const code = this.receiveConfirmationRequest(route)
+    if (await this.isOutOfReach(route)) return
+    const details = this.confirmationLinks.get(code)
+    await (details ? route.fulfill({ json: details }) : this.answerGone(route))
+  }
+
+  private async receiveConfirmation(route: Route) {
+    this.receiveConfirmationRequest(route)
+    if (await this.isOutOfReach(route)) return
+    await this.answerConfirmation(route)
+  }
+
+  private receiveConfirmationRequest(route: Route): string {
+    const body = route.request().postDataJSON() as { code: string }
+    this.receivedConfirmationRequests.push({ url: route.request().url(), body })
+    this.receivedHeaders.push(route.request().headers())
+    return body.code
+  }
+
+  /** Gasta o link e confirma a conta, sem abrir sessão. */
+  private async confirmEmail(route: Route) {
+    const { code } = route.request().postDataJSON() as { code: string }
+    const details = this.confirmationLinks.get(code)
+    if (!details) return this.answerGone(route)
+    this.confirmationLinks.delete(code)
+    if (this.session?.accountEmail === details.accountEmail) this.confirmElsewhere()
+    await route.fulfill({ status: 204 })
+  }
+
+  private answerGone(route: Route) {
+    return route.fulfill({ status: 410, contentType: 'application/problem+json', body: JSON.stringify(GONE) })
+  }
+
   private async createAccount(route: Route, released = Promise.resolve()) {
-    const { name } = route.request().postDataJSON() as CreateAccountRequest
-    const session = { accountId: randomUUID(), accountName: name.trim() }
+    const { name, email } = route.request().postDataJSON() as CreateAccountRequest
+    const session = { accountId: randomUUID(), accountName: name.trim(), accountEmail: email, emailConfirmed: false }
     this.session = session
     await released
     await route.fulfill({ status: 201, json: session })

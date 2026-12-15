@@ -38,7 +38,7 @@ JANDAIRA_ENDERECO=":80, https://jandaira.localhost"
 
 Depois, abra `https://jandaira.localhost:8443`. O navegador avisa que não conhece o certificado, porque ele foi criado na sua máquina. `http://localhost:8080` continua funcionando.
 
-A `journey` precisa desse endereço, da infra e da API de `../jandaira-back` ligadas. Ela deixa contas no banco local. Para apagar só essas contas, rode em `../jandaira-infra`:
+A `journey` precisa desse endereço, da infra em modo de desenvolvimento (`./scripts/iniciar.sh dev`, com o Mailpit) e da API e do worker de `../jandaira-back` ligados. Ela lê o link de confirmação no Mailpit. Ela deixa contas no banco local. Para apagar só essas contas, rode em `../jandaira-infra`:
 
 ```sh
 docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid'"
