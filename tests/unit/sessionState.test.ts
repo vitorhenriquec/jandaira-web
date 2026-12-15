@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { openState, type SessionState, stateAfterAnswer } from '../../src/accounts/sessionState'
 
-const ana = { accountId: '1', accountName: 'Ana Souza' }
-const otherAna = { accountId: '2', accountName: 'Ana Souza' }
+const ana = { accountId: '1', accountName: 'Ana Souza', accountEmail: 'ana@exemplo.com', emailConfirmed: false }
+const otherAna = { accountId: '2', accountName: 'Ana Souza', accountEmail: 'outra@exemplo.com', emailConfirmed: true }
 const withoutAccount: SessionState[] = [
   { status: 'loading' },
   { status: 'closed' },
@@ -38,5 +38,22 @@ describe('what a tab shows after the API says who has the account open', () => {
   it('a failure makes a tab forget an account that another tab put in doubt', () => {
     expect(stateAfterAnswer(openState(ana), 'unavailable', true)).toEqual({ status: 'unavailable' })
     expect(stateAfterAnswer(openState(ana), ana, true)).toEqual({ status: 'open', ...ana })
+  })
+})
+
+describe('the open state', () => {
+  it('keeps the e-mail of the account and whether it is confirmed', () => {
+    expect(openState(ana)).toEqual({
+      status: 'open',
+      accountId: '1',
+      accountName: 'Ana Souza',
+      accountEmail: 'ana@exemplo.com',
+      emailConfirmed: false,
+    })
+  })
+
+  it('learns that the same account confirmed the e-mail, in this or in another device', () => {
+    const confirmed = { ...ana, emailConfirmed: true }
+    expect(stateAfterAnswer(openState(ana), confirmed)).toEqual({ status: 'open', ...confirmed })
   })
 })

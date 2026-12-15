@@ -21,6 +21,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/email-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirma o e-mail da conta do link e gasta o link. Não abre a conta neste navegador. */
+        post: operations["confirmEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/email-confirmation/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mostra o nome e o e-mail da conta do link, sem confirmar nada. */
+        post: operations["readEmailConfirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session": {
         parameters: {
             query?: never;
@@ -52,6 +86,16 @@ export interface components {
             /** @description 10 ou mais caracteres, com A-Z, a-z, 0-9 e um sinal, sem nenhum repetido. */
             password: string;
         };
+        EmailConfirmationDetails: {
+            /** @description Nome da conta do link, para a pessoa conferir se é a dela. */
+            accountName: string;
+            /** @description E-mail da conta do link. */
+            accountEmail: string;
+        };
+        EmailConfirmationRequest: {
+            /** @description O código do link, que vem depois do #. Campo que não vem vale como vazio. */
+            code: string;
+        };
         FieldError: {
             /** @example password */
             field: string;
@@ -72,6 +116,10 @@ export interface components {
             accountId: components["schemas"]["UUID"];
             /** @description Nome da pessoa que está com a conta aberta. */
             accountName: string;
+            /** @description E-mail da conta, para o aviso de confirmação. */
+            accountEmail: string;
+            /** @description Falso até a pessoa confirmar o e-mail pelo link da mensagem. */
+            emailConfirmed: boolean;
         };
         SignInRequest: {
             /** @description Maiúsculas e espaços nas pontas não fazem diferença. */
@@ -144,6 +192,112 @@ export interface operations {
             };
             /** @description Algum campo está fora da regra; `errors` diz qual e por quê. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirmEmail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailConfirmationRequest"];
+            };
+        };
+        responses: {
+            /** @description E-mail confirmado. O link não vale mais. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description O corpo do pedido não está no formato esperado. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O link não vale mais: usado, vencido, trocado por um mais novo ou desconhecido. A resposta é a mesma nos quatro casos e não diz se a conta existe. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    readEmailConfirmation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailConfirmationRequest"];
+            };
+        };
+        responses: {
+            /** @description O link vale. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailConfirmationDetails"];
+                };
+            };
+            /** @description O corpo do pedido não está no formato esperado. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O link não vale mais: usado, vencido, trocado por um mais novo ou desconhecido. A resposta é a mesma nos quatro casos e não diz se a conta existe. */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };

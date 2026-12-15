@@ -4,6 +4,7 @@ import type { components } from './schema'
 export type CreateAccountRequest = components['schemas']['CreateAccountRequest']
 export type SignInRequest = components['schemas']['SignInRequest']
 export type Session = components['schemas']['Session']
+export type EmailConfirmationDetails = components['schemas']['EmailConfirmationDetails']
 
 /** Cria a conta, abre a sessão em um cookie que o código do site não lê e fecha a que estava aberta neste navegador. */
 export function createAccount(account: CreateAccountRequest): Promise<Session> {
@@ -29,4 +30,19 @@ export function readSession(): Promise<Session | null> {
 /** Fecha a conta neste navegador. Repetir não dá erro, mesmo que a sessão já tenha acabado. */
 export function closeSession(): Promise<void> {
   return remove('/api/v1/session')
+}
+
+/**
+ * Nome e e-mail da conta do link de confirmação, sem confirmar nada. O código vai no corpo, nunca no endereço.
+ * Falha com 'gone' quando o link não vale mais.
+ */
+export async function readEmailConfirmation(code: string): Promise<EmailConfirmationDetails> {
+  const details = await send<EmailConfirmationDetails>('/api/v1/email-confirmation/details', { code })
+  if (!details) throw new ApiFailure('server')
+  return details
+}
+
+/** Confirma o e-mail e gasta o link. Não abre a conta neste navegador. Falha com 'gone' quando o link não vale mais. */
+export async function confirmEmail(code: string): Promise<void> {
+  await send('/api/v1/email-confirmation', { code })
 }

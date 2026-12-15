@@ -371,6 +371,54 @@ a {
   color: var(--red);
 }
 
+/* Aviso que pede uma ação. A cor só enfeita: o título diz o que falta. */
+.notice {
+  margin-block: var(--space-3);
+  padding: var(--space-2);
+  background: var(--cream);
+  border: 2px solid var(--honey);
+  border-radius: var(--corner);
+  line-height: 1.45;
+}
+
+.notice h2 {
+  margin-bottom: var(--space-1);
+  font-size: 1.3125rem;
+}
+
+.notice p {
+  margin-bottom: var(--space-1);
+}
+
+.notice p:last-child {
+  margin-bottom: 0;
+}
+
+/* Um e-mail longo quebra em qualquer ponto, sem empurrar a página para o lado. */
+.long-word {
+  overflow-wrap: anywhere;
+}
+
+/* Nome e e-mail da conta do link, para a pessoa conferir. */
+.account-details {
+  margin: 0 0 var(--space-3);
+  padding: 0.875rem var(--space-2);
+  background: var(--cream);
+  border-radius: var(--corner);
+  line-height: 1.45;
+}
+
+.account-details dt,
+.account-details dd {
+  display: inline;
+  margin: 0;
+}
+
+.account-details dd {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));

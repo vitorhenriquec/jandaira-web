@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { SessionProvider } from './accounts/SessionProvider'
 import { Layout } from './components/Layout'
+import { ConfirmEmail } from './pages/ConfirmEmail'
 import { CreateAccount } from './pages/CreateAccount'
 import { Home } from './pages/Home'
 import { MyLessons } from './pages/MyLessons'
@@ -19,6 +20,7 @@ const routes = createBrowserRouter([
     children: [
       { index: true, element: <Home /> },
       { path: 'criar-conta', element: <CreateAccount /> },
+      { path: 'confirmar-email', element: <ConfirmEmail /> },
       { path: 'entrar', element: <SignIn /> },
       { path: 'minhas-aulas', element: <MyLessons /> },
       { path: 'voce-saiu', element: <SignedOut /> },

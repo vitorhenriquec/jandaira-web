@@ -8,6 +8,8 @@ interface PageUnderTest {
   title: string
   signedInAs?: string
   isApiDown?: boolean
+  /** A conta aberta ainda não confirmou este e-mail. */
+  emailToConfirm?: string
   prepare?: (page: Page, api: SimulatedApi) => Promise<void>
 }
 
@@ -17,6 +19,9 @@ async function leavePassword(page: Page, password: string, isVisible: boolean) {
   await page.getByLabel('Crie uma senha').press('Tab')
   if (isVisible) await page.getByRole('button', { name: 'Mostrar a senha' }).click()
 }
+
+const LINK_CODE = 'codigo-do-link'
+const LONGEST_EMAIL = `${'a'.repeat(64)}@${'b'.repeat(185)}.com`
 
 const ALREADY_USED = [{ field: 'email', code: 'ALREADY_USED' }]
 
@@ -201,6 +206,62 @@ const pages: PageUnderTest[] = [
     },
   },
   {
+    name: 'my lessons with the e-mail to confirm',
+    path: '/minhas-aulas',
+    title: 'Minhas aulas | Jandaira',
+    // O e-mail mais longo que cabe, sem espaço, não pode empurrar a página para o lado.
+    signedInAs: 'Ana Souza',
+    emailToConfirm: LONGEST_EMAIL,
+    prepare: (page) => expect(page.getByText('Conta criada. Falta confirmar o e-mail.')).toBeVisible(),
+  },
+  {
+    name: 'confirm the e-mail',
+    path: `/confirmar-email#${LINK_CODE}`,
+    title: 'Confirme seu e-mail | Jandaira',
+    prepare: (page) => expect(page.getByRole('button', { name: 'Sim, confirmar meu e-mail' })).toBeVisible(),
+  },
+  {
+    name: 'confirm the e-mail with the server down',
+    path: `/confirmar-email#${LINK_CODE}`,
+    title: 'Confirme seu e-mail | Jandaira',
+    prepare: async (page, api) => {
+      api.goDown()
+      await page.getByRole('button', { name: 'Sim, confirmar meu e-mail' }).click()
+      await expect(page.getByRole('alert')).toContainText('Não conseguimos falar com a Jandaira.')
+    },
+  },
+  {
+    name: 'confirm the e-mail without internet',
+    path: `/confirmar-email#${LINK_CODE}`,
+    title: 'Confirme seu e-mail | Jandaira',
+    prepare: async (page, api) => {
+      await api.setOffline(true)
+      await page.getByRole('button', { name: 'Sim, confirmar meu e-mail' }).click()
+      await expect(page.getByRole('alert')).toContainText('Sem internet, não dá para continuar.')
+    },
+  },
+  {
+    name: 'open the link with the API down',
+    path: `/confirmar-email#${LINK_CODE}`,
+    title: 'Confirme seu e-mail | Jandaira',
+    isApiDown: true,
+    prepare: (page) => expect(page.getByRole('button', { name: 'Tentar de novo' })).toBeVisible(),
+  },
+  {
+    name: 'e-mail confirmed',
+    path: `/confirmar-email#${LINK_CODE}`,
+    title: 'Confirme seu e-mail | Jandaira',
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Sim, confirmar meu e-mail' }).click()
+      await expect(page).toHaveTitle('E-mail confirmado | Jandaira')
+    },
+  },
+  {
+    name: 'link that is no longer valid',
+    path: '/confirmar-email#codigo-inventado',
+    title: 'Este link não vale mais | Jandaira',
+  },
+  {
     name: 'signed out',
     path: '/voce-saiu',
     title: 'Você saiu | Jandaira',
@@ -208,11 +269,12 @@ const pages: PageUnderTest[] = [
   },
 ]
 
-for (const { name, path, title, signedInAs, isApiDown, prepare } of pages) {
+for (const { name, path, title, signedInAs, isApiDown, emailToConfirm, prepare } of pages) {
   test.describe(name, () => {
     test.beforeEach(async ({ page, context }) => {
       const api = await SimulatedApi.start(context)
-      if (signedInAs) api.openAccount(signedInAs)
+      api.addConfirmationLink(LINK_CODE, 'A'.repeat(120), LONGEST_EMAIL)
+      if (signedInAs) api.openAccount(signedInAs, signedInAs, { email: emailToConfirm, emailConfirmed: !emailToConfirm })
       if (isApiDown) api.goDown()
       await page.goto(path)
       await expect(page).toHaveTitle(title)
