@@ -10,6 +10,8 @@ interface PageUnderTest {
   isApiDown?: boolean
   /** A conta aberta ainda não confirmou este e-mail. */
   emailToConfirm?: string
+  /** A conta aberta tem o papel de Administrador. */
+  isAdministrator?: boolean
   prepare?: (page: Page, api: SimulatedApi) => Promise<void>
 }
 
@@ -310,6 +312,38 @@ const pages: PageUnderTest[] = [
     title: 'Este link não vale mais | Jandaira',
   },
   {
+    name: 'administration',
+    path: '/administracao',
+    title: 'Administração | Jandaira',
+    signedInAs: 'A'.repeat(120),
+    isAdministrator: true,
+    prepare: async (page) => {
+      await expect(page.getByText('As telas da Administração aparecem aqui')).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Administração' })).toHaveAttribute('aria-current', 'page')
+    },
+  },
+  {
+    name: 'home with the header of the administrator',
+    path: '/',
+    title: 'Início | Jandaira',
+    signedInAs: 'Vitor',
+    isAdministrator: true,
+    prepare: (page) => expect(page.getByRole('navigation', { name: 'Principal' })).toBeVisible(),
+  },
+  {
+    name: 'administration with the API down',
+    path: '/administracao',
+    title: 'Administração | Jandaira',
+    isApiDown: true,
+    prepare: (page) => expect(page.getByRole('alert')).toBeVisible(),
+  },
+  {
+    name: 'administration for an account without the role',
+    path: '/administracao',
+    title: 'Página não encontrada | Jandaira',
+    signedInAs: 'Ana Souza',
+  },
+  {
     name: 'signed out',
     path: '/voce-saiu',
     title: 'Você saiu | Jandaira',
@@ -317,12 +351,15 @@ const pages: PageUnderTest[] = [
   },
 ]
 
-for (const { name, path, title, signedInAs, isApiDown, emailToConfirm, prepare } of pages) {
+for (const { name, path, title, signedInAs, isApiDown, emailToConfirm, isAdministrator, prepare } of pages) {
   test.describe(name, () => {
     test.beforeEach(async ({ page, context }) => {
       const api = await SimulatedApi.start(context)
       api.addConfirmationLink(LINK_CODE, 'A'.repeat(120), LONGEST_EMAIL)
-      if (signedInAs) api.openAccount(signedInAs, signedInAs, { email: emailToConfirm, emailConfirmed: !emailToConfirm })
+      if (signedInAs) {
+        const emailConfirmed = !emailToConfirm
+        api.openAccount(signedInAs, signedInAs, { email: emailToConfirm, emailConfirmed, administrator: isAdministrator })
+      }
       if (isApiDown) api.goDown()
       await page.goto(path)
       await expect(page).toHaveTitle(title)

@@ -123,6 +123,26 @@ a {
   gap: var(--space-1);
 }
 
+.header-actions nav {
+  display: flex;
+}
+
+/* Navegação do cabeçalho: um link sublinhado, não um botão. A página atual se marca pela espessura, não pela cor. */
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding-inline: var(--space-1);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+.nav-link[aria-current='page'] {
+  text-decoration-thickness: 3px;
+}
+
 .sign-out-notice p {
   margin: var(--space-2) 0 0;
   font-weight: 700;
@@ -466,6 +486,12 @@ a {
 
 .footer p {
   margin: 0;
+}
+
+/* Fica onde a lista de destinos da Administração vai ficar, entre as mesmas linhas. */
+.destinations-empty {
+  padding-block: var(--space-2);
+  border-block: 1px solid var(--border);
 }
 
 /* Movimento só para quem não pediu para reduzi-lo. */

@@ -137,6 +137,8 @@ export interface components {
             accountEmail: string;
             /** @description Falso até a pessoa confirmar o e-mail pelo link da mensagem. */
             emailConfirmed: boolean;
+            /** @description Verdadeiro se a conta tem o papel de Administrador. Lido do banco a cada pedido. */
+            administrator: boolean;
         };
         SignInRequest: {
             /** @description Maiúsculas e espaços nas pontas não fazem diferença. */

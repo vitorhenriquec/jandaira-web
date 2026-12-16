@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { BrowserContext, Page } from '@playwright/test'
+import { type BrowserContext, expect, type Page } from '@playwright/test'
 
 export const PASSWORD = 'Bola#73fim'
 
@@ -22,6 +22,34 @@ export async function signUp(page: Page, name: string, email: string) {
   await page.getByLabel('Crie uma senha').fill(PASSWORD)
   await page.getByLabel('Escreva a senha de novo').fill(PASSWORD)
   await page.getByRole('button', { name: 'Criar conta' }).click()
+}
+
+// Na rede do Caddy, o Mailpit de jandaira-infra atende por este nome.
+const MAILBOX = process.env.JANDAIRA_CAIXA ?? 'http://mailpit:8025'
+
+/**
+ * Espera chegarem ao Mailpit [count] mensagens de confirmação e devolve o código que vem depois do `#` do link da
+ * mais nova.
+ */
+export async function readLinkCode(page: Page, email: string, count = 1): Promise<string> {
+  let code = ''
+  await expect(async () => {
+    const query = encodeURIComponent(`to:"${email}"`)
+    const found = await (await page.request.get(`${MAILBOX}/api/v1/search?query=${query}`)).json()
+    expect(found.messages).toHaveLength(count)
+    // O Mailpit devolve da mais nova para a mais velha.
+    const message = await (await page.request.get(`${MAILBOX}/api/v1/message/${found.messages[0].ID}`)).json()
+    code = /\/confirmar-email#(\S+)/.exec(message.Text)?.[1] ?? ''
+    expect(code).not.toBe('')
+  }).toPass({ timeout: 60_000 })
+  return code
+}
+
+/** Confirma o e-mail pelo link da mensagem, como a pessoa faz. */
+export async function confirmEmail(page: Page, email: string) {
+  await page.goto(`/confirmar-email#${await readLinkCode(page, email)}`)
+  await page.getByRole('button', { name: 'Sim, confirmar meu e-mail' }).click()
+  await expect(page.getByRole('main')).toContainText('Pronto. Agora você já pode criar aulas.')
 }
 
 const SESSION_COOKIE = '__Host-jandaira-session'

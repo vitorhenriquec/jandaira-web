@@ -24,6 +24,8 @@ export function MyLessons() {
   if (session.status === 'signed-out') return <Navigate to="/voce-saiu" replace />
   // Sem o título: a página da conta não aparece antes de a API dizer que há conta aberta.
   if (session.status === 'loading') return <p role="status">Abrindo…</p>
+  // O administrador não escreve nem revisa aulas: a página dele é a Administração.
+  if (session.status === 'open' && session.administrator) return <Navigate to="/administracao" replace />
   return (
     <>
       <title>Minhas aulas | Jandaira</title>
