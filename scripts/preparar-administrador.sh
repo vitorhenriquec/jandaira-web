@@ -32,7 +32,7 @@ done
 [ "${confirmado:-}" = sim ] || { echo "O e-mail não foi confirmado em 60 s." >&2; exit 1; }
 
 saida=$(cd "$(dirname "$0")/../../jandaira-back" &&
-    docker compose run --rm api java -jar quarkus-run.jar grant-administrator "$email" 2>&1) ||
+    docker compose run --rm -T api java -jar quarkus-run.jar grant-administrator "$email" 2>&1) ||
     { echo "O comando recusou:" >&2; echo "$saida" | tail -5 >&2; exit 1; }
 case $saida in
     *"$email"*) echo "A saída do comando mostrou o e-mail." >&2; exit 1 ;;
