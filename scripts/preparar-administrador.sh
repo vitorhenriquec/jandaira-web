@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prepara a conta administradora da jornada da Administração, na sua máquina: cria a conta pelo site, confirma o
-# e-mail pelo link que chegou ao Mailpit e dá o papel com o comando de ../jandaira-back, como no servidor.
+# e-mail pelo link que chegou ao Mailpit e dá o papel pelo serviço "grant-administrator" de ../jandaira-back, como no servidor.
 # Escreve só o e-mail na saída, para a jornada entrar com ele. Precisa do mesmo que a "journey".
 set -eu
 
@@ -32,7 +32,7 @@ done
 [ "${confirmado:-}" = sim ] || { echo "O e-mail não foi confirmado em 60 s." >&2; exit 1; }
 
 saida=$(cd "$(dirname "$0")/../../jandaira-back" &&
-    docker compose run --rm -T api java -jar quarkus-run.jar grant-administrator "$email" 2>&1) ||
+    docker compose run --rm -T grant-administrator "$email" 2>&1) ||
     { echo "O comando recusou:" >&2; echo "$saida" | tail -5 >&2; exit 1; }
 case $saida in
     *"$email"*) echo "A saída do comando mostrou o e-mail." >&2; exit 1 ;;
