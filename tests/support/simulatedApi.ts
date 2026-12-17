@@ -13,6 +13,28 @@ const GONE: Problem = {
   errors: [],
 }
 
+/** O mesmo Problem da API para o código vencido, usado ou trocado: o título é o do código errado. */
+const CODE_GONE: Problem = {
+  status: 410,
+  title: 'Código inválido',
+  detail: 'Peça outro código e use o número da mensagem mais nova.',
+  errors: [],
+}
+
+const WRONG_CODE: Problem = {
+  status: 422,
+  title: 'Código inválido',
+  detail: 'Confira os 6 números da mensagem mais nova.',
+  errors: [],
+}
+
+const PERMISSION_GONE: Problem = {
+  status: 410,
+  title: 'Passaram 15 minutos',
+  detail: 'Passaram 15 minutos desde que você usou o código. Peça outro para trocar a senha.',
+  errors: [],
+}
+
 /** O endereço e o corpo de cada pedido à página do link: o código só pode estar no corpo. */
 export interface ConfirmationRequest {
   url: string
@@ -38,6 +60,14 @@ export class SimulatedApi {
   private answerSignUp: (route: Route) => Promise<void> = (route) => this.createAccount(route)
   private answerSignIn: (route: Route) => Promise<void> = (route) => this.signIn(route)
   private answerSignOut: (route: Route) => Promise<void> = (route) => this.closeAccount(route)
+  /** O endereço e o corpo de cada pedido de "Esqueci a senha": o e-mail, o código e a senha só podem estar no corpo. */
+  readonly receivedPasswordResets: ConfirmationRequest[] = []
+  /** O estado de cada código, por "e-mail:código". Código que não está aqui não confere. */
+  private readonly resetCodes = new Map<string, 'valid' | 'gone'>()
+  /** O e-mail do código certo, enquanto a permissão de troca vale. Faz o papel do cookie, que o site não lê. */
+  private permittedEmail: string | null = null
+  private answerResetCodeCheck: (route: Route) => Promise<void> = (route) => this.checkResetCode(route)
+  private answerPasswordChange: (route: Route) => Promise<void> = (route) => this.changePassword(route)
   private readReleased = Promise.resolve()
   private isDown = false
   private isOffline = false
@@ -55,6 +85,11 @@ export class SimulatedApi {
     await context.route('**/api/v1/email-confirmation/details', (route) => api.receiveConfirmationDetails(route))
     await context.route('**/api/v1/email-confirmation', (route) => api.receiveConfirmation(route))
     await context.route('**/api/v1/email-confirmation/requests', (route) => api.receiveConfirmationEmailRequest(route))
+    await context.route('**/api/v1/password-reset/requests', (route) => api.receivePasswordReset(route, api.acceptRequest))
+    await context.route('**/api/v1/password-reset/code', (route) => api.receivePasswordReset(route, api.answerResetCodeCheck))
+    await context.route('**/api/v1/password-reset/password', (route) =>
+      api.receivePasswordReset(route, api.answerPasswordChange),
+    )
     return api
   }
 
@@ -130,6 +165,45 @@ export class SimulatedApi {
     this.answerConfirmationEmailRequest = async (route) => {
       await released
       await this.requestConfirmationEmail(route)
+    }
+    return release
+  }
+
+  /** Um código que a mensagem trouxe para o e-mail: vale, ou venceu, já foi usado ou foi trocado por um mais novo. */
+  addResetCode(email: string, code: string, state: 'valid' | 'gone' = 'valid') {
+    this.resetCodes.set(`${email}:${code}`, state)
+  }
+
+  /** Segura as conferências do código até a função devolvida ser chamada. */
+  holdResetCodeChecks(): () => void {
+    const { released, release } = createGate()
+    this.answerResetCodeCheck = async (route) => {
+      await released
+      await this.checkResetCode(route)
+    }
+    return release
+  }
+
+  /** Passam 15 minutos desde o código certo: a troca é recusada. */
+  expireResetPermission() {
+    this.permittedEmail = null
+  }
+
+  /** Recusa a próxima senha nova, como a API faz com uma senha fora da regra. A permissão continua. */
+  refuseNextPassword(errors: Problem['errors']) {
+    const problem: Problem = { status: 422, title: 'Confira os campos', detail: 'Corrija.', errors }
+    this.answerPasswordChange = async (route) => {
+      this.answerPasswordChange = (next) => this.changePassword(next)
+      await route.fulfill({ status: 422, contentType: 'application/problem+json', body: JSON.stringify(problem) })
+    }
+  }
+
+  /** Segura as trocas de senha até a função devolvida ser chamada. */
+  holdPasswordChanges(): () => void {
+    const { released, release } = createGate()
+    this.answerPasswordChange = async (route) => {
+      await released
+      await this.changePassword(route)
     }
     return release
   }
@@ -253,6 +327,42 @@ export class SimulatedApi {
 
   neverAnswerSignUps() {
     this.answerSignUp = () => new Promise(() => {})
+  }
+
+  private async receivePasswordReset(route: Route, answer: (route: Route) => Promise<void>) {
+    this.receivedPasswordResets.push({ url: route.request().url(), body: route.request().postDataJSON() })
+    this.receivedHeaders.push(route.request().headers())
+    if (await this.isOutOfReach(route)) return
+    await answer(route)
+  }
+
+  /** Como a API: a mesma resposta, com ou sem conta. */
+  private readonly acceptRequest = (route: Route) => route.fulfill({ status: 202 })
+
+  private async checkResetCode(route: Route) {
+    const { email, code } = route.request().postDataJSON() as { email: string; code: string }
+    const state = this.resetCodes.get(`${email.trim().toLowerCase()}:${code}`)
+    if (!state) return this.fulfillProblem(route, WRONG_CODE)
+    if (state === 'gone') return this.fulfillProblem(route, CODE_GONE)
+    this.permittedEmail = email.trim().toLowerCase()
+    await route.fulfill({ status: 204 })
+  }
+
+  /** Troca a senha da conta do código, gasta a permissão e fecha a conta em todos os aparelhos. */
+  private async changePassword(route: Route) {
+    const email = this.permittedEmail
+    if (!email) return this.fulfillProblem(route, PERMISSION_GONE)
+    const { password } = route.request().postDataJSON() as { password: string }
+    const account = this.accounts.get(email)
+    if (account) this.accounts.set(email, { ...account, password })
+    for (const key of this.resetCodes.keys()) if (key.startsWith(`${email}:`)) this.resetCodes.set(key, 'gone')
+    this.permittedEmail = null
+    this.endSession()
+    await route.fulfill({ status: 204 })
+  }
+
+  private fulfillProblem(route: Route, problem: Problem) {
+    return route.fulfill({ status: problem.status, contentType: 'application/problem+json', body: JSON.stringify(problem) })
   }
 
   private async receiveSignUp(route: Route) {

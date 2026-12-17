@@ -202,6 +202,13 @@ a {
   text-decoration: underline;
 }
 
+/* Esperando a API: o botão ignora o toque, o ponteiro mostra a espera, e o leitor de tela o diz indisponível. */
+.button[aria-disabled='true'] {
+  opacity: 0.8;
+  cursor: wait;
+  text-decoration: none;
+}
+
 .button-secondary {
   background: var(--white);
   border-color: var(--blue);
@@ -337,6 +344,19 @@ a {
 
 .field-follow-up {
   margin-top: 0.75rem;
+}
+
+/* Caminho a mais, depois do formulário, como "Esqueci a senha". */
+.follow-up {
+  margin: var(--space-3) 0 0;
+}
+
+/* Botões de um aviso, um abaixo do outro, do tamanho do texto. */
+.notice-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
 }
 
 .form-status {

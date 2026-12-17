@@ -9,6 +9,7 @@ import { Layout } from './components/Layout'
 import { Administration } from './pages/Administration'
 import { ConfirmEmail } from './pages/ConfirmEmail'
 import { CreateAccount } from './pages/CreateAccount'
+import { ForgotPassword } from './pages/ForgotPassword'
 import { Home } from './pages/Home'
 import { MyLessons } from './pages/MyLessons'
 import { NotFound } from './pages/NotFound'
@@ -23,6 +24,7 @@ const routes = createBrowserRouter([
       { path: 'criar-conta', element: <CreateAccount /> },
       { path: 'confirmar-email', element: <ConfirmEmail /> },
       { path: 'entrar', element: <SignIn /> },
+      { path: 'esqueci-a-senha', element: <ForgotPassword /> },
       { path: 'minhas-aulas', element: <MyLessons /> },
       { path: 'administracao', element: <Administration /> },
       { path: 'voce-saiu', element: <SignedOut /> },

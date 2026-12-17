@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Navigate, useLocation } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { MAXIMUM_EMAIL_LENGTH } from '../accounts/emailCheck'
 import { readReturnPath } from '../accounts/returnPath'
 import { describeSendingFailure } from '../accounts/sendingFailure'
@@ -40,6 +40,7 @@ export function SignIn() {
 function SignInForm() {
   const { values, errors, refusal, failure, isSending, form, refusalText, change, submit } = useSignIn()
   const password = usePasswordVisibility()
+  const { rememberEmail } = useSession()
 
   function hidePasswordAndSubmit(event: FormEvent) {
     password.hideNow()
@@ -54,40 +55,52 @@ function SignInForm() {
   })
 
   return (
-    <AccountForm
-      ref={form}
-      onSubmit={hidePasswordAndSubmit}
-      submitLabel="Entrar"
-      sendingLabel="Entrando…"
-      isSending={isSending}
-      failure={failure}
-    >
-      <FormField
-        {...fieldProps('email')}
-        label="Seu e-mail"
-        type="email"
-        autoComplete="username"
-        maxLength={MAXIMUM_EMAIL_LENGTH}
-      />
-      <PasswordField
-        {...fieldProps('password')}
-        label="Sua senha"
-        autoComplete="current-password"
-        describedBy="aviso-da-senha"
-        isVisible={password.isVisible}
-        onToggleVisibility={password.toggle}
+    <>
+      <AccountForm
+        ref={form}
+        onSubmit={hidePasswordAndSubmit}
+        submitLabel="Entrar"
+        sendingLabel="Entrando…"
+        isSending={isSending}
+        failure={failure}
       >
-        <p id="aviso-da-senha" className="field-note">
-          Outras pessoas usam este aparelho? Não salve a senha no navegador.
-        </p>
-      </PasswordField>
-      {/* Recebe o foco, e o leitor de tela a lê por isso. Em uma região viva, ela seria lida duas vezes. */}
-      {refusal && (
-        <p ref={refusalText} tabIndex={-1} className="error-text">
-          {refusal}
-        </p>
-      )}
-    </AccountForm>
+        <FormField
+          {...fieldProps('email')}
+          label="Seu e-mail"
+          type="email"
+          autoComplete="username"
+          maxLength={MAXIMUM_EMAIL_LENGTH}
+        />
+        <PasswordField
+          {...fieldProps('password')}
+          label="Sua senha"
+          autoComplete="current-password"
+          describedBy="aviso-da-senha"
+          isVisible={password.isVisible}
+          onToggleVisibility={password.toggle}
+        >
+          <p id="aviso-da-senha" className="field-note">
+            Outras pessoas usam este aparelho? Não salve a senha no navegador.
+          </p>
+        </PasswordField>
+        {/* Recebe o foco, e o leitor de tela a lê por isso. Em uma região viva, ela seria lida duas vezes. */}
+        {refusal && (
+          <p ref={refusalText} tabIndex={-1} className="error-text">
+            {refusal}
+          </p>
+        )}
+      </AccountForm>
+      <p className="follow-up">
+        {/* O e-mail vai à outra tela só pela memória da página, nunca pelo endereço. */}
+        <Link
+          className="button button-secondary"
+          to="/esqueci-a-senha"
+          onClick={() => rememberEmail(values.email.trim())}
+        >
+          Esqueci a senha
+        </Link>
+      </p>
+    </>
   )
 }
 
