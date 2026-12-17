@@ -48,7 +48,8 @@ services:
     image: mcr.microsoft.com/playwright:v1.66.0-noble
     working_dir: /app
     command: sh -c "npm ci --ignore-scripts && npm run test:journey"
-    environment: { JANDAIRA_ENDERECO: "https://jandaira.localhost" }
+    # JANDAIRA_ADMINISTRADOR: o e-mail que ./scripts/preparar-administrador.sh escreve.
+    environment: { JANDAIRA_ENDERECO: "https://jandaira.localhost", JANDAIRA_ADMINISTRADOR: "${JANDAIRA_ADMINISTRADOR:-}" }
     # Divide a rede com o Caddy: só ali este endereço, que é sempre a própria máquina, chega a ele.
     network_mode: "container:jandaira-caddy-1"
     ipc: host

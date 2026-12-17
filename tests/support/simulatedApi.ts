@@ -60,15 +60,31 @@ export class SimulatedApi {
 
   /**
    * O mesmo nome é a mesma conta, a não ser que o teste dê outro identificador. Sem dizer o contrário, o e-mail
-   * já está confirmado.
+   * já está confirmado, e a conta não é de administrador.
    */
-  openAccount(accountName: string, accountId = accountName, { email = 'ana@exemplo.com', emailConfirmed = true } = {}) {
-    this.session = { accountId, accountName, accountEmail: email, emailConfirmed }
+  openAccount(
+    accountName: string,
+    accountId = accountName,
+    { email = 'ana@exemplo.com', emailConfirmed = true, administrator = false } = {},
+  ) {
+    this.session = { accountId, accountName, accountEmail: email, emailConfirmed, administrator }
   }
 
   /** A conta existe, mas não está aberta. */
-  registerAccount(email: string, password: string, accountName: string, accountId = accountName) {
-    this.accounts.set(email, { password, session: { accountId, accountName, accountEmail: email, emailConfirmed: true } })
+  registerAccount(
+    email: string,
+    password: string,
+    accountName: string,
+    accountId = accountName,
+    { administrator = false } = {},
+  ) {
+    const session = { accountId, accountName, accountEmail: email, emailConfirmed: true, administrator }
+    this.accounts.set(email, { password, session })
+  }
+
+  /** O comando no servidor dá o papel de Administrador à conta aberta: a próxima leitura da sessão já diz isso. */
+  grantAdministrator() {
+    if (this.session) this.session = { ...this.session, administrator: true }
   }
 
   /** Um link de confirmação que vale, para a conta com este nome e e-mail. */
@@ -313,7 +329,13 @@ export class SimulatedApi {
 
   private async createAccount(route: Route, released = Promise.resolve()) {
     const { name, email } = route.request().postDataJSON() as CreateAccountRequest
-    const session = { accountId: randomUUID(), accountName: name.trim(), accountEmail: email, emailConfirmed: false }
+    const session = {
+      accountId: randomUUID(),
+      accountName: name.trim(),
+      accountEmail: email,
+      emailConfirmed: false,
+      administrator: false,
+    }
     this.session = session
     await released
     await route.fulfill({ status: 201, json: session })

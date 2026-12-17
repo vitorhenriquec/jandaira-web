@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { openState, type SessionState, stateAfterAnswer } from '../../src/accounts/sessionState'
 
-const ana = { accountId: '1', accountName: 'Ana Souza', accountEmail: 'ana@exemplo.com', emailConfirmed: false }
-const otherAna = { accountId: '2', accountName: 'Ana Souza', accountEmail: 'outra@exemplo.com', emailConfirmed: true }
+const ana = {
+  accountId: '1',
+  accountName: 'Ana Souza',
+  accountEmail: 'ana@exemplo.com',
+  emailConfirmed: false,
+  administrator: false,
+}
+const otherAna = {
+  accountId: '2',
+  accountName: 'Ana Souza',
+  accountEmail: 'outra@exemplo.com',
+  emailConfirmed: true,
+  administrator: false,
+}
 const withoutAccount: SessionState[] = [
   { status: 'loading' },
   { status: 'closed' },
@@ -49,7 +61,17 @@ describe('the open state', () => {
       accountName: 'Ana Souza',
       accountEmail: 'ana@exemplo.com',
       emailConfirmed: false,
+      administrator: false,
     })
+  })
+
+  it('keeps whether the account is an administrator', () => {
+    expect(openState({ ...ana, administrator: true })).toMatchObject({ status: 'open', administrator: true })
+  })
+
+  it('learns that the same account became an administrator, without signing in again', () => {
+    const administrator = { ...ana, administrator: true }
+    expect(stateAfterAnswer(openState(ana), administrator)).toEqual({ status: 'open', ...administrator })
   })
 
   it('learns that the same account confirmed the e-mail, in this or in another device', () => {

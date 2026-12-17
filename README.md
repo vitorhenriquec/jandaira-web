@@ -11,7 +11,8 @@ Suba antes os serviços, na pasta `../jandaira-infra`, com `./scripts/iniciar.sh
 ```sh
 docker compose up -d --build --wait   # site em http://localhost:8080, pelo Caddy da infra
 docker compose run --rm --build tests # testes no navegador, sobre a imagem recém-construída
-docker compose run --rm journey       # cria contas de verdade, sai e entra de novo, com a API real e por HTTPS
+JANDAIRA_ADMINISTRADOR=$(./scripts/preparar-administrador.sh) docker compose run --rm journey
+                                      # cria contas de verdade, sai e entra de novo, com a API real e por HTTPS
 docker compose run --rm api-types     # refaz src/api/schema.ts a partir da API ligada
 docker compose up dev                 # tela que se atualiza sozinha, em http://localhost:5173
 ```
@@ -41,8 +42,12 @@ Depois, abra `https://jandaira.localhost:8443`. O navegador avisa que não conhe
 A `journey` precisa desse endereço, da infra em modo de desenvolvimento (`./scripts/iniciar.sh dev`, com o Mailpit) e da API e do worker de `../jandaira-back` ligados. Ela lê o link de confirmação no Mailpit. Uma das jornadas pede a mensagem de novo e, para isso, espera 1 minuto: a mensagem do cadastro conta no limite de 1 pedido por minuto. Ela deixa contas no banco local. Para apagar só essas contas, rode em `../jandaira-infra`:
 
 ```sh
-docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid'"
+docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.role_history WHERE account_id IN (SELECT id FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid'); DELETE FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid'"
 ```
+
+O histórico de papéis só se apaga assim, com o usuário `postgres`: o usuário da API não pode.
+
+A jornada da Administração entra com uma conta administradora. `./scripts/preparar-administrador.sh` a cria pelo site, confirma o e-mail pelo Mailpit e dá o papel com o comando de `../jandaira-back`, como no servidor, e escreve só o e-mail. O comando roda na sua máquina, e não na `journey`, para o container dos testes não controlar o Docker. Sem `JANDAIRA_ADMINISTRADOR`, só essa jornada falha.
 
 A `journey` também erra senhas de propósito. Depois de 100 erros em 15 minutos, a Jandaira barra a entrada de toda a sua rede, e a tela pede para esperar. Para não esperar, apague as contagens, que neste computador são só suas:
 
