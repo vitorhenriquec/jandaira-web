@@ -40,7 +40,10 @@ export function checkSignUp(values: SignUpValues): SignUpProblems {
   }
 }
 
-export function checkPasswordAgain({ password, passwordAgain }: SignUpValues): string[] {
+export function checkPasswordAgain({
+  password,
+  passwordAgain,
+}: Pick<SignUpValues, 'password' | 'passwordAgain'>): string[] {
   if (passwordAgain === '') return ['REQUIRED']
   return passwordAgain.normalize('NFC') === password.normalize('NFC') ? [] : ['DIFFERENT']
 }
@@ -69,7 +72,8 @@ export function describeProblems(problems: SignUpProblems, isPasswordVisible: bo
   }
 }
 
-function describePasswordAgain(problems: string[], isPasswordVisible: boolean): string | undefined {
+/** A frase da segunda digitação, que muda quando a pessoa mostra ou esconde a senha. */
+export function describePasswordAgain(problems: string[], isPasswordVisible: boolean): string | undefined {
   if (problems.length === 0) return undefined
   if (problems.includes('REQUIRED')) return 'Escreva a senha de novo.'
   const sentence = 'As duas senhas não são iguais.'

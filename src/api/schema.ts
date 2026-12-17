@@ -72,6 +72,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/password-reset/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confere o código e dá, num cookie próprio, a permissão de trocar a senha por 15 minutos. Não abre sessão. */
+        post: operations["checkPasswordResetCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/password-reset/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Troca a senha com a permissão do cookie e fecha a conta em todos os aparelhos. Não abre sessão. */
+        post: operations["changePasswordByCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/password-reset/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pede o código de troca de senha. A resposta é a mesma, com ou sem conta para o e-mail. */
+        post: operations["requestPasswordResetCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session": {
         parameters: {
             query?: never;
@@ -118,6 +169,20 @@ export interface components {
             field: string;
             /** @example MISSING_UPPERCASE */
             code: string;
+        };
+        NewPasswordRequest: {
+            /** @description 10 ou mais caracteres, com A-Z, a-z, 0-9 e um sinal, sem nenhum repetido. */
+            password: string;
+        };
+        PasswordResetCodeCheck: {
+            /** @description O e-mail para o qual o código foi pedido. */
+            email: string;
+            /** @description Os 6 números da mensagem. Espaços e traços entre eles não contam. */
+            code: string;
+        };
+        PasswordResetCodeRequest: {
+            /** @description Maiúsculas e espaços nas pontas não fazem diferença. */
+            email: string;
         };
         Problem: {
             /** Format: int32 */
@@ -377,6 +442,180 @@ export interface operations {
                 headers: {
                     /** @description Quantos segundos faltam para poder pedir de novo. */
                     "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    checkPasswordResetCode: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetCodeCheck"];
+            };
+        };
+        responses: {
+            /** @description O código vale. A permissão vai no cookie, que o site não lê. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description O corpo do pedido não está no formato esperado. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O código venceu, já trocou uma senha ou foi trocado por um mais novo. Peça outro. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O código não confere. É também a resposta para qualquer código de um e-mail sem conta. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changePasswordByCode: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Senha trocada. Todas as sessões da conta acabaram, e os cookies da permissão e da sessão são apagados. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description O corpo do pedido não está no formato esperado. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sem permissão, ou passaram 15 minutos desde o código certo. A senha não muda; peça outro código. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A senha está fora da regra, como no cadastro; `errors` diz por quê. A permissão continua. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    requestPasswordResetCode: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Pedido aceito, com ou sem conta. Se o e-mail tem conta, a mensagem sai em seguida, com um código que vale 15 minutos. Os anteriores deixam de valer quando ela sai. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description O corpo do pedido não está no formato esperado. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O e-mail está fora da regra, como no cadastro; `errors` diz por quê. */
+            422: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {

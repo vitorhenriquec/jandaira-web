@@ -105,6 +105,129 @@ const createAccountWithPassword: PageUnderTest[] = passwordStates.flatMap(({ sta
   })),
 )
 
+/** "Esqueci a senha" com o e-mail de Ana, e o toque em "Enviar o código". */
+async function askResetCode(page: Page) {
+  await page.getByLabel('Seu e-mail').fill('ana@exemplo.com')
+  await page.getByRole('button', { name: 'Enviar o código' }).click()
+  await expect(page.getByRole('heading', { name: 'Digite o código' })).toBeFocused()
+}
+
+async function typeResetCode(page: Page, api: SimulatedApi, code = '482913') {
+  api.addResetCode('ana@exemplo.com', '482913')
+  await askResetCode(page)
+  await page.getByLabel('Código', { exact: true }).fill(code)
+  await page.getByRole('button', { name: 'Continuar' }).click()
+}
+
+async function changeResetPassword(page: Page, api: SimulatedApi, password = 'Nuvem#82kt') {
+  await typeResetCode(page, api)
+  await expect(page.getByRole('heading', { name: 'Crie outra senha' })).toBeFocused()
+  await page.getByLabel('Crie uma senha').fill(password)
+  await page.getByLabel('Escreva a senha de novo').fill(password)
+  await page.getByRole('button', { name: 'Trocar a senha' }).click()
+}
+
+const forgotPasswordStates: PageUnderTest[] = (
+  [
+    { name: 'the e-mail' },
+    {
+      name: 'an empty e-mail',
+      prepare: async (page) => {
+        await page.getByRole('button', { name: 'Enviar o código' }).click()
+        await expect(page.getByLabel('Seu e-mail')).toBeFocused()
+      },
+    },
+    { name: 'the code', prepare: (page) => askResetCode(page) },
+    {
+      name: 'an incomplete code',
+      prepare: async (page, api) => {
+        await typeResetCode(page, api, '4829')
+        await expect(page.getByText('O código tem 6 números. Faltam 2.')).toBeVisible()
+      },
+    },
+    {
+      name: 'a wrong code',
+      prepare: async (page, api) => {
+        await typeResetCode(page, api, '111111')
+        await expect(page.getByText('Código inválido.', { exact: true })).toBeVisible()
+      },
+    },
+    {
+      name: 'a code no longer valid',
+      prepare: async (page, api) => {
+        api.addResetCode('ana@exemplo.com', '777777', 'gone')
+        await typeResetCode(page, api, '777777')
+        await expect(page.getByText('Toque em "Enviar outro código"', { exact: false })).toBeFocused()
+      },
+    },
+    {
+      name: 'another code sent',
+      prepare: async (page) => {
+        await askResetCode(page)
+        await page.getByRole('button', { name: 'Enviar outro código' }).click()
+        await expect(page.getByRole('status')).toHaveText('Código novo enviado. Só o mais novo vale.')
+      },
+    },
+    {
+      name: 'the code with the API down',
+      prepare: async (page, api) => {
+        await askResetCode(page)
+        api.goDown()
+        await page.getByLabel('Código', { exact: true }).fill('482913')
+        await page.getByRole('button', { name: 'Continuar' }).click()
+        await expect(page.getByRole('alert').first()).toContainText('Não conseguimos falar com a Jandaira.')
+      },
+    },
+    {
+      name: 'the new password',
+      prepare: async (page, api) => {
+        await typeResetCode(page, api)
+        await expect(page.getByText('O código está certo. Agora escolha a senha nova.')).toBeVisible()
+      },
+    },
+    {
+      name: 'a new password out of the rule, visible',
+      prepare: async (page, api) => {
+        await changeResetPassword(page, api, 'bola')
+        await expect(page.getByLabel('Crie uma senha')).toBeFocused()
+        await page.getByRole('button', { name: 'Mostrar a senha' }).click()
+      },
+    },
+    {
+      name: 'changing the password',
+      prepare: async (page, api) => {
+        api.holdPasswordChanges()
+        await changeResetPassword(page, api)
+        await expect(page.getByText('Trocando sua senha…')).toBeVisible()
+      },
+    },
+    {
+      name: 'the permission expired',
+      prepare: async (page, api) => {
+        await typeResetCode(page, api)
+        await expect(page.getByRole('heading', { name: 'Crie outra senha' })).toBeFocused()
+        api.expireResetPermission()
+        await page.getByLabel('Crie uma senha').fill('Nuvem#82kt')
+        await page.getByLabel('Escreva a senha de novo').fill('Nuvem#82kt')
+        await page.getByRole('button', { name: 'Trocar a senha' }).click()
+        await expect(page.getByText('Passaram 15 minutos', { exact: false })).toBeFocused()
+      },
+    },
+    {
+      name: 'the password changed',
+      prepare: async (page, api) => {
+        await changeResetPassword(page, api)
+        await expect(page.getByRole('heading', { name: 'Senha trocada' })).toBeFocused()
+      },
+    },
+  ] satisfies Pick<PageUnderTest, 'name' | 'prepare'>[]
+).map(({ name, prepare }) => ({
+  name: `forgot password, ${name}`,
+  path: '/esqueci-a-senha',
+  title: 'Esqueci a senha | Jandaira',
+  prepare,
+}))
+
 // Toda página nova entra nesta lista, também com os erros na tela.
 const pages: PageUnderTest[] = [
   { name: 'home', path: '/', title: 'Início | Jandaira' },
@@ -151,6 +274,7 @@ const pages: PageUnderTest[] = [
     },
   },
   { name: 'sign in', path: '/entrar', title: 'Entrar | Jandaira' },
+  ...forgotPasswordStates,
   {
     name: 'sign in to go on to a page of the account',
     path: '/minhas-aulas?x=1',

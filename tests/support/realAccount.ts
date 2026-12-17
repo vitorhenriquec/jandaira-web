@@ -45,6 +45,24 @@ export async function readLinkCode(page: Page, email: string, count = 1): Promis
   return code
 }
 
+/**
+ * Espera chegarem ao Mailpit [count] mensagens "Código para trocar sua senha" e devolve o código da mais nova, como a
+ * mensagem o escreve: "482 913".
+ */
+export async function readResetCode(page: Page, email: string, count = 1): Promise<string> {
+  let code = ''
+  await expect(async () => {
+    const query = encodeURIComponent(`to:"${email}" subject:"Código para trocar sua senha"`)
+    const found = await (await page.request.get(`${MAILBOX}/api/v1/search?query=${query}`)).json()
+    expect(found.messages).toHaveLength(count)
+    const message = await (await page.request.get(`${MAILBOX}/api/v1/message/${found.messages[0].ID}`)).json()
+    expect(message.Subject).not.toMatch(/\d/)
+    code = /^(\d{3} \d{3})\r?$/m.exec(message.Text)?.[1] ?? ''
+    expect(code).not.toBe('')
+  }).toPass({ timeout: 60_000 })
+  return code
+}
+
 /** Confirma o e-mail pelo link da mensagem, como a pessoa faz. */
 export async function confirmEmail(page: Page, email: string) {
   await page.goto(`/confirmar-email#${await readLinkCode(page, email)}`)

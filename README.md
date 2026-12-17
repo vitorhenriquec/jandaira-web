@@ -45,7 +45,9 @@ A `journey` precisa desse endereço, da infra em modo de desenvolvimento (`./scr
 docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.role_history WHERE account_id IN (SELECT id FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid'); DELETE FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid'"
 ```
 
-O histórico de papéis só se apaga assim, com o usuário `postgres`: o usuário da API não pode.
+O histórico de papéis só se apaga assim, com o usuário `postgres`: o usuário da API não pode. Os pedidos de código de troca de senha dessas contas vão junto com elas.
+
+A jornada de "Esqueci a senha" lê o código na mensagem "Código para trocar sua senha", no Mailpit, e troca a senha de uma conta criada por ela. Enquanto os limites de erros e de pedidos não existem (história 1.25), essa tela fica só em `develop`.
 
 A jornada da Administração entra com uma conta administradora. `./scripts/preparar-administrador.sh` a cria pelo site, confirma o e-mail pelo Mailpit e dá o papel com o comando de `../jandaira-back`, como no servidor, e escreve só o e-mail. O comando roda na sua máquina, e não na `journey`, para o container dos testes não controlar o Docker. Sem `JANDAIRA_ADMINISTRADOR`, só essa jornada falha.
 

@@ -111,7 +111,8 @@ test.describe('E01-REQ-05: reach "Entrar"', () => {
       'username',
       'current-password',
     ])
-    await expect(page.getByRole('main')).not.toContainText(/Google|Esqueci/)
+    await expect(page.getByRole('main')).not.toContainText(/Google/)
+    await expect(page.getByRole('main').getByRole('link', { name: 'Esqueci a senha' })).toBeVisible()
   })
 
   test('says in words, before the fields, that every field is required', async ({ page }) => {

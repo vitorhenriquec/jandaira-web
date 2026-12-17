@@ -5,6 +5,7 @@ export type CreateAccountRequest = components['schemas']['CreateAccountRequest']
 export type SignInRequest = components['schemas']['SignInRequest']
 export type Session = components['schemas']['Session']
 export type EmailConfirmationDetails = components['schemas']['EmailConfirmationDetails']
+export type PasswordResetCodeCheck = components['schemas']['PasswordResetCodeCheck']
 
 /** Cria a conta, abre a sessão em um cookie que o código do site não lê e fecha a que estava aberta neste navegador. */
 export function createAccount(account: CreateAccountRequest): Promise<Session> {
@@ -54,4 +55,29 @@ export async function confirmEmail(code: string): Promise<void> {
  */
 export function requestConfirmationEmail(): Promise<void> {
   return post('/api/v1/email-confirmation/requests')
+}
+
+/**
+ * Pede o código de troca de senha. A resposta é a mesma com ou sem conta para o e-mail, que vai só no corpo. Falha com
+ * 'refused' 422 se o e-mail está fora da regra.
+ */
+export async function requestPasswordResetCode(email: string): Promise<void> {
+  await send('/api/v1/password-reset/requests', { email })
+}
+
+/**
+ * Confere o código. Se ele vale, a API grava num cookie próprio, que o site não lê, a permissão de trocar a senha por
+ * 15 minutos, sem abrir a conta. Falha com 'refused' 422 se o código não confere e 'gone' se ele venceu, já foi usado
+ * ou foi trocado por um mais novo.
+ */
+export async function checkPasswordResetCode(check: PasswordResetCodeCheck): Promise<void> {
+  await send('/api/v1/password-reset/code', check)
+}
+
+/**
+ * Troca a senha com a permissão do cookie e fecha a conta em todos os aparelhos, sem abrir outra. Falha com 'refused'
+ * 422 se a senha está fora da regra, e a permissão continua; e com 'gone' se a permissão acabou.
+ */
+export async function changePasswordByCode(password: string): Promise<void> {
+  await send('/api/v1/password-reset/password', { password })
 }
