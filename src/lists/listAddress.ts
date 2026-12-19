@@ -72,8 +72,13 @@ function readPage(text: string): number {
   return /^[1-9]\d*$/.test(text) ? Math.min(Number(text), HIGHEST_PAGE) : 1
 }
 
-/** A API recusa um texto longo demais ou com um caractere de controle, que ninguém digita em um campo. */
+/** Como a API separa as palavras: qualquer espaço, até a tabulação de duas células coladas, vale um espaço só. */
+export function normalizeSearch(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}
+
+/** A API recusa um texto longo demais ou com um caractere de controle que não seja espaço. */
 function readSearch(text: string): string {
-  const search = text.trim()
+  const search = normalizeSearch(text)
   return search.length > MAXIMUM_SEARCH_LENGTH || /\p{Cc}/u.test(search) ? '' : search
 }

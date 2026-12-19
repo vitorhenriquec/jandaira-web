@@ -36,6 +36,13 @@ describe('the state of a list in the address', () => {
     expect(readListState(address, RULES)).toEqual(DEFAULT)
   })
 
+  it.each(['?busca=%09ana%09souza', '?busca=ana%0D%0A+souza+', '?busca=ana%C2%A0souza'])(
+    'reads any white space of the search as a single space: %s',
+    (address) => {
+      expect(readListState(address, RULES).search).toBe('ana souza')
+    },
+  )
+
   it('keeps a page that no list has, for the screen to go to the last one', () => {
     expect(readListState('?pagina=99', RULES).page).toBe(99)
     expect(readListState(`?pagina=${'9'.repeat(40)}`, RULES).page).toBe(1_000_000)

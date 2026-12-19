@@ -262,6 +262,46 @@ test.describe('E01-REQ-36: the search', () => {
     await expect(search(page)).toHaveValue('')
   })
 
+  test('two cells pasted from a spreadsheet, with a tab between them, find the account', async ({ page }) => {
+    addPeople(12)
+    await openUsers(page)
+    await search(page).fill('pessoa\t02')
+
+    await expect(count(page)).toHaveText('1 conta')
+    await expect(items(page)).toContainText(['Pessoa 02'])
+    await expect(page).toHaveURL(`${USERS}?busca=pessoa+02`)
+  })
+
+  test('going to a page right after typing forgets what was typed', async ({ page }) => {
+    addPeople(45)
+    await openUsers(page)
+    await search(page).fill('pessoa 02')
+    await pageButton(page, 'Página 2').click()
+
+    await page.waitForTimeout(800)
+
+    await expect(page).toHaveURL(`${USERS}?pagina=2`)
+    await expect(search(page)).toHaveValue('')
+    await expect(count(page)).toHaveText('45 contas. Mostrando de 21 a 40')
+  })
+
+  test('going back right after typing forgets what was typed', async ({ page }) => {
+    addPeople(45)
+    await openUsers(page)
+    await pageButton(page, 'Página 3').click()
+    await expect(count(page)).toHaveText('45 contas. Mostrando de 41 a 45')
+    await pageButton(page, 'Página 2').click()
+    await expect(count(page)).toHaveText('45 contas. Mostrando de 21 a 40')
+    await search(page).fill('pessoa 02')
+    await page.goBack()
+
+    await page.waitForTimeout(800)
+
+    await expect(page).toHaveURL(`${USERS}?pagina=3`)
+    await expect(search(page)).toHaveValue('')
+    await expect(count(page)).toHaveText('45 contas. Mostrando de 41 a 45')
+  })
+
   test('without a result, says what to do, without the pagination', async ({ page }) => {
     addPeople(3)
     await openUsers(page)
