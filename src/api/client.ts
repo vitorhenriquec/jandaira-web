@@ -14,11 +14,13 @@ const REFUSAL_STATUSES = [401, 409, 422]
 const TOO_MANY_REQUESTS = 429
 // O que a API conhecia não vale mais, como o link de confirmação usado, vencido, trocado ou desconhecido.
 const GONE = 410
+// O que foi pedido não existe para esta conta, como uma tela do administrador para quem não tem o papel.
+const NOT_FOUND = 404
 
 /** Por que um pedido à API não deu certo: cada motivo tem a sua mensagem na tela. */
 export class ApiFailure extends Error {
   constructor(
-    readonly reason: 'offline' | 'server' | 'refused' | 'limited' | 'gone',
+    readonly reason: 'offline' | 'server' | 'refused' | 'limited' | 'gone' | 'not-found',
     readonly fieldErrors: FieldError[] = [],
     /** Só em 'limited': quanto falta para poder tentar de novo. */
     readonly waitInSeconds = 0,
@@ -29,10 +31,15 @@ export class ApiFailure extends Error {
   }
 }
 
-/** Lê o corpo já aberto, ou nulo se a resposta não tem corpo, como 204 e 202. */
+/**
+ * Lê o corpo já aberto, ou nulo se a resposta não tem corpo, como 204 e 202. Com `signal`, quem pediu pode desistir:
+ * o pedido falha, e quem desistiu ignora a falha.
+ */
 export async function request<Body>(path: string, options: RequestInit = {}): Promise<Body | null> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_IN_MS)
+  const giveUp = () => controller.abort()
+  options.signal?.addEventListener('abort', giveUp)
   try {
     const response = await fetch(path, { ...options, signal: controller.signal })
     if (!response.ok) throw await toFailure(response)
@@ -44,6 +51,7 @@ export async function request<Body>(path: string, options: RequestInit = {}): Pr
     throw new ApiFailure(navigator.onLine ? 'server' : 'offline')
   } finally {
     clearTimeout(timer)
+    options.signal?.removeEventListener('abort', giveUp)
   }
 }
 
@@ -67,6 +75,7 @@ export async function remove(path: string): Promise<void> {
 async function toFailure(response: Response): Promise<ApiFailure> {
   if (response.status === TOO_MANY_REQUESTS) return toLimitFailure(response)
   if (response.status === GONE) return new ApiFailure('gone')
+  if (response.status === NOT_FOUND) return new ApiFailure('not-found')
   if (!REFUSAL_STATUSES.includes(response.status)) return new ApiFailure('server')
   const problem = (await response.json()) as Problem
   return new ApiFailure('refused', problem.errors, 0, response.status)

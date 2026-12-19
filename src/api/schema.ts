@@ -11,7 +11,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Lista as contas, só para o administrador. */
+        get: operations["listAccounts"];
         put?: never;
         /** Cria a conta e abre a sessão, em um cookie, e fecha a que estava aberta neste navegador. */
         post: operations["createAccount"];
@@ -146,6 +147,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountPage: {
+            /** @description As contas da página pedida. Vazio se ela passa da última. */
+            items: components["schemas"]["ListedAccount"][];
+            /**
+             * Format: int64
+             * @description Quantas contas correspondem à busca e ao papel, em todas as páginas.
+             */
+            total: number;
+        };
         CreateAccountRequest: {
             /** @description Até 120 caracteres. Aparece nas aulas publicadas. */
             name: string;
@@ -170,6 +180,18 @@ export interface components {
             /** @example MISSING_UPPERCASE */
             code: string;
         };
+        ListedAccount: {
+            id: components["schemas"]["UUID"];
+            name: string;
+            email: string;
+            /**
+             * @description Nulo se a conta não tem papel.
+             * @enum {string|null}
+             */
+            role: "REVIEWER" | "ADMINISTRATOR" | null;
+            /** @description Falso até a pessoa confirmar o e-mail pelo link da mensagem. */
+            emailConfirmed: boolean;
+        };
         NewPasswordRequest: {
             /** @description 10 ou mais caracteres, com A-Z, a-z, 0-9 e um sinal, sem nenhum repetido. */
             password: string;
@@ -193,6 +215,8 @@ export interface components {
             /** @description Vazio quando o erro não é de um campo. */
             errors: components["schemas"]["FieldError"][];
         };
+        /** @enum {string} */
+        Role: "REVIEWER" | "ADMINISTRATOR";
         Session: {
             /** @description Diz se a conta é a mesma, porque duas pessoas podem ter o mesmo nome. */
             accountId: components["schemas"]["UUID"];
@@ -222,6 +246,62 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listAccounts: {
+        parameters: {
+            query?: {
+                /** @description A primeira página é a 0. */
+                page?: number | null;
+                /** @description Só as contas com este papel. */
+                role?: components["schemas"]["Role"] | null;
+                /** @description Partes do nome ou do e-mail, sem diferença de acento ou maiúscula. A conta precisa ter todas. */
+                search?: string | null;
+                size?: number | null;
+                sort?: "NAME_ASC" | "NAME_DESC" | "NEWEST" | "OLDEST" | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description As contas da página pedida. O identificador desempata a ordem. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountPage"];
+                };
+            };
+            /** @description Algum parâmetro tem um valor não previsto. A resposta não o repete. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nenhuma conta aberta neste navegador. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A conta aberta não tem o papel de Administrador. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     createAccount: {
         parameters: {
             query?: never;

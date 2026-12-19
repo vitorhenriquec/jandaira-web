@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { request } from '../../src/api/client'
+import { ApiFailure, request } from '../../src/api/client'
 
 describe('too many attempts (429)', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -59,5 +59,34 @@ describe('an answer without a body', () => {
     vi.stubGlobal('navigator', { onLine: true })
     vi.stubGlobal('fetch', async () => new Response('{"accountId":', { status: 200 }))
     await expect(request('/api/v1/session')).rejects.toMatchObject({ reason: 'server' })
+  })
+})
+
+describe('something that does not exist for this account (404)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('is "not-found", a reason of its own, and not a server failure', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 404 }))
+    await expect(request('/api/v1/accounts')).rejects.toMatchObject({ reason: 'not-found' })
+  })
+})
+
+describe('a request that is no longer wanted', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('is cancelled', async () => {
+    vi.stubGlobal('navigator', { onLine: true })
+    const giveUp = new AbortController()
+    let received: AbortSignal | null | undefined
+    vi.stubGlobal('fetch', (_: string, options: RequestInit) => {
+      received = options.signal
+      return new Promise((_, reject) => received?.addEventListener('abort', () => reject(new Error('cancelado'))))
+    })
+    const answer = request('/api/v1/accounts', { signal: giveUp.signal })
+
+    giveUp.abort()
+
+    await expect(answer).rejects.toBeInstanceOf(ApiFailure)
+    expect(received?.aborted).toBe(true)
   })
 })
