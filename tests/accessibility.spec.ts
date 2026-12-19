@@ -12,6 +12,8 @@ interface PageUnderTest {
   emailToConfirm?: string
   /** A conta aberta tem o papel de Administrador. */
   isAdministrator?: boolean
+  /** A lista de usuários não responde. */
+  isListHeld?: boolean
   prepare?: (page: Page, api: SimulatedApi) => Promise<void>
 }
 
@@ -39,6 +41,69 @@ async function sendAgain(page: Page, shown: string) {
   await page.getByRole('button', { name: 'Enviar a mensagem de novo' }).click()
   await expect(page.getByText(shown)).toBeVisible()
 }
+
+const LIST_COUNT = '45 contas. Mostrando de 21 a 40'
+
+/** 45 contas, com nome e e-mail do maior tamanho, papel e e-mail por confirmar em uma mesma página. */
+function fillAccountList(api: SimulatedApi) {
+  api.addListedAccounts(
+    ...Array.from({ length: 45 }, (_, index) => ({
+      id: `${index}`,
+      name: index === 20 ? 'A'.repeat(120) : `Ana ${index}`,
+      email: index === 20 ? LONGEST_EMAIL : `ana${index}@exemplo.com`,
+      role: index % 5 === 0 ? ('REVIEWER' as const) : null,
+      emailConfirmed: index % 5 === 0 || index % 2 === 0,
+    })),
+  )
+}
+
+const usersStates: PageUnderTest[] = (
+  [
+    {
+      name: 'list of users on the second page',
+      path: '/administracao/usuarios?pagina=2',
+      prepare: async (page) => {
+        await expect(page.getByText(LIST_COUNT)).toBeVisible()
+        await expect(page.getByText('Revisor', { exact: true }).first()).toBeVisible()
+      },
+    },
+    {
+      name: 'list of users loading',
+      isListHeld: true,
+      prepare: (page) => expect(page.getByText('Carregando as contas…')).toBeVisible(),
+    },
+    {
+      name: 'list of users on a single page',
+      path: '/administracao/usuarios?papel=revisores',
+      prepare: (page) => expect(page.getByText('9 contas')).toBeVisible(),
+    },
+    {
+      name: 'search of users without a result',
+      path: '/administracao/usuarios?busca=zzzz',
+      prepare: (page) => expect(page.getByText('Ninguém achado.')).toBeVisible(),
+    },
+    {
+      name: 'role that nobody has',
+      path: '/administracao/usuarios?papel=administradores',
+      prepare: (page) => expect(page.getByText('Ninguém tem este papel.')).toBeVisible(),
+    },
+    {
+      name: 'list of users that did not open',
+      prepare: async (page, api) => {
+        await expect(page.getByText('45 contas.')).toBeVisible()
+        api.goDown()
+        await page.getByRole('button', { name: 'Próxima' }).click()
+        await expect(page.getByRole('main').getByRole('alert')).toContainText('A lista não abriu.')
+      },
+    },
+  ] satisfies Partial<PageUnderTest>[]
+).map((state) => ({
+  path: '/administracao/usuarios',
+  title: 'Usuários | Jandaira',
+  signedInAs: 'Vitor',
+  isAdministrator: true,
+  ...state,
+}))
 
 const sendAgainStates: PageUnderTest[] = (
   [
@@ -442,7 +507,7 @@ const pages: PageUnderTest[] = [
     signedInAs: 'A'.repeat(120),
     isAdministrator: true,
     prepare: async (page) => {
-      await expect(page.getByText('As telas da Administração aparecem aqui')).toBeVisible()
+      await expect(page.getByRole('main').getByRole('link', { name: 'Usuários' })).toBeVisible()
       await expect(page.getByRole('link', { name: 'Administração' })).toHaveAttribute('aria-current', 'page')
     },
   },
@@ -467,6 +532,7 @@ const pages: PageUnderTest[] = [
     title: 'Página não encontrada | Jandaira',
     signedInAs: 'Ana Souza',
   },
+  ...usersStates,
   {
     name: 'signed out',
     path: '/voce-saiu',
@@ -475,7 +541,8 @@ const pages: PageUnderTest[] = [
   },
 ]
 
-for (const { name, path, title, signedInAs, isApiDown, emailToConfirm, isAdministrator, prepare } of pages) {
+for (const pageUnderTest of pages) {
+  const { name, path, title, signedInAs, isApiDown, emailToConfirm, isAdministrator, isListHeld, prepare } = pageUnderTest
   test.describe(name, () => {
     test.beforeEach(async ({ page, context }) => {
       const api = await SimulatedApi.start(context)
@@ -484,6 +551,8 @@ for (const { name, path, title, signedInAs, isApiDown, emailToConfirm, isAdminis
         const emailConfirmed = !emailToConfirm
         api.openAccount(signedInAs, signedInAs, { email: emailToConfirm, emailConfirmed, administrator: isAdministrator })
       }
+      fillAccountList(api)
+      if (isListHeld) api.holdNextList()
       if (isApiDown) api.goDown()
       await page.goto(path)
       await expect(page).toHaveTitle(title)
@@ -509,7 +578,7 @@ for (const { name, path, title, signedInAs, isApiDown, emailToConfirm, isAdminis
     })
 
     test('links, buttons and fields are at least 44 px tall', async ({ page }) => {
-      const targets = page.locator('a:not(.skip-link), button, input')
+      const targets = page.locator('a:not(.skip-link), button, input, select')
       for (const target of await targets.all()) {
         const height = (await target.boundingBox())?.height ?? 0
         // O Firefox mede 43,99998 onde há 44.

@@ -508,10 +508,227 @@ a {
   margin: 0;
 }
 
-/* Fica onde a lista de destinos da Administração vai ficar, entre as mesmas linhas. */
-.destinations-empty {
+/* Destinos da Administração, um por linha. */
+.destinations {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+
+.destinations li {
   padding-block: var(--space-2);
-  border-block: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.destinations p {
+  margin: 0;
+}
+
+.destination-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  font-size: 1.3125rem;
+  font-weight: 700;
+}
+
+/* Onde a página fica, como "Administração › Usuários". */
+.trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-1);
+  margin-bottom: var(--space-1);
+  font-size: 1.0625rem;
+}
+
+.trail a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+}
+
+/* Tela de lista: filtro, título, campos, contagem, itens e paginação, um abaixo do outro. */
+.list-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 47.5rem;
+}
+
+.list-page > * {
+  margin: 0;
+}
+
+/* Sem aviso, a área da falha não ocupa espaço, mas continua na página para o leitor de tela. */
+.list-page > [role='alert']:empty {
+  margin-top: -1.25rem;
+}
+
+/* Recebe o foco pelo código, ao trocar de página, como o título da página. */
+.list-page > h2:focus {
+  outline: none;
+}
+
+.filter-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.filter-button {
+  min-height: var(--touch-target);
+  padding: 0.375rem var(--space-2);
+  background: var(--white);
+  border: 2px solid var(--border);
+  border-radius: var(--corner);
+  color: var(--blue);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.filter-button:hover {
+  text-decoration: underline;
+}
+
+/* O escolhido se marca também pela barra embaixo, e não só pela cor. */
+.filter-button[aria-pressed='true'] {
+  background: #cfdcee;
+  border-color: var(--blue);
+  border-bottom-width: 5px;
+}
+
+.list-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem var(--space-2);
+}
+
+/* Os navegadores dão alturas diferentes ao campo e à escolha. */
+.list-fields .field-input {
+  height: 3rem;
+}
+
+.list-search {
+  flex: 999 1 17.5rem;
+}
+
+.list-order {
+  flex: 1 1 13rem;
+}
+
+.list-count {
+  min-height: 1.6em; /* a lista não pula quando a contagem muda */
+  color: var(--muted-text);
+  font-size: 1rem;
+}
+
+.list {
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--border);
+  line-height: 1.4;
+}
+
+.list p {
+  margin: 0;
+}
+
+.list .list-detail {
+  color: var(--muted-text);
+  font-size: 1rem;
+}
+
+/* O papel está escrito; o contorno só ajuda a achá-lo. */
+.list .role {
+  width: fit-content;
+  margin-top: 0.375rem;
+  padding: 1px 0.625rem;
+  border: 1px solid var(--blue);
+  border-radius: 6px;
+  color: var(--blue);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+/* A paginação de todas as listas. */
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem var(--space-3);
+  font-size: 1rem;
+}
+
+.page-size {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.page-size .field-input {
+  width: auto;
+}
+
+.pagination-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.page-button,
+.page-gap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+}
+
+.page-button {
+  padding: 0.375rem 0.75rem;
+  background: var(--white);
+  border: 2px solid transparent; /* aparece no modo de alto contraste */
+  border-radius: var(--corner);
+  color: var(--blue);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.page-button:hover:enabled {
+  text-decoration: underline;
+}
+
+.page-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.page-button[aria-current='page'] {
+  background: var(--blue);
+  color: var(--white);
+}
+
+.page-button svg {
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Movimento só para quem não pediu para reduzi-lo. */

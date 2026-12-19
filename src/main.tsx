@@ -15,6 +15,7 @@ import { MyLessons } from './pages/MyLessons'
 import { NotFound } from './pages/NotFound'
 import { SignIn } from './pages/SignIn'
 import { SignedOut } from './pages/SignedOut'
+import { Users } from './pages/Users'
 
 const routes = createBrowserRouter([
   {
@@ -27,6 +28,7 @@ const routes = createBrowserRouter([
       { path: 'esqueci-a-senha', element: <ForgotPassword /> },
       { path: 'minhas-aulas', element: <MyLessons /> },
       { path: 'administracao', element: <Administration /> },
+      { path: 'administracao/usuarios', element: <Users /> },
       { path: 'voce-saiu', element: <SignedOut /> },
       { path: '*', element: <NotFound /> },
     ],

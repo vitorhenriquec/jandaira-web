@@ -4,7 +4,7 @@ import { useSession } from '../accounts/SessionProvider'
 import { useSignOut } from '../accounts/useSignOut'
 
 // "Minhas aulas" e a Administração levam a "Você saiu" assim que a conta fecha.
-const SIGNED_OUT_PATHS = ['/voce-saiu', '/minhas-aulas', '/administracao']
+const SIGNED_OUT_PATHS = ['/voce-saiu', '/minhas-aulas', '/administracao', '/administracao/usuarios']
 
 /** Cabeçalho, conteúdo e rodapé de todas as páginas. */
 export function Layout() {

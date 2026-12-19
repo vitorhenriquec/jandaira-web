@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Route } from '@playwright/test'
-import type { CreateAccountRequest, EmailConfirmationDetails, Session, SignInRequest } from '../../src/api/accounts'
+import type {
+  CreateAccountRequest,
+  EmailConfirmationDetails,
+  ListedAccount,
+  Session,
+  SignInRequest,
+} from '../../src/api/accounts'
 import type { components } from '../../src/api/schema'
 
 type Problem = components['schemas']['Problem']
@@ -68,6 +74,11 @@ export class SimulatedApi {
   private permittedEmail: string | null = null
   private answerResetCodeCheck: (route: Route) => Promise<void> = (route) => this.checkResetCode(route)
   private answerPasswordChange: (route: Route) => Promise<void> = (route) => this.changePassword(route)
+  /** Os parâmetros de cada pedido da lista de usuários. */
+  readonly receivedLists: Record<string, string>[] = []
+  /** Na ordem do cadastro, da mais antiga para a mais nova. */
+  private readonly listedAccounts: ListedAccount[] = []
+  private listReleased = Promise.resolve()
   private readReleased = Promise.resolve()
   private isDown = false
   private isOffline = false
@@ -81,7 +92,10 @@ export class SimulatedApi {
       if (method === 'DELETE') return api.receiveSignOut(route)
       return method === 'POST' ? api.receiveSignIn(route) : api.answerSession(route)
     })
-    await context.route('**/api/v1/accounts', (route) => api.receiveSignUp(route))
+    // O mesmo endereço, com ou sem os parâmetros da lista.
+    await context.route(/\/api\/v1\/accounts(\?.*)?$/, (route) =>
+      route.request().method() === 'GET' ? api.receiveList(route) : api.receiveSignUp(route),
+    )
     await context.route('**/api/v1/email-confirmation/details', (route) => api.receiveConfirmationDetails(route))
     await context.route('**/api/v1/email-confirmation', (route) => api.receiveConfirmation(route))
     await context.route('**/api/v1/email-confirmation/requests', (route) => api.receiveConfirmationEmailRequest(route))
@@ -120,6 +134,23 @@ export class SimulatedApi {
   /** O comando no servidor dá o papel de Administrador à conta aberta: a próxima leitura da sessão já diz isso. */
   grantAdministrator() {
     if (this.session) this.session = { ...this.session, administrator: true }
+  }
+
+  /** Outro administrador retira o papel da conta aberta: o pedido seguinte já é recusado. */
+  revokeAdministrator() {
+    if (this.session) this.session = { ...this.session, administrator: false }
+  }
+
+  /** Contas da lista de usuários, da mais antiga para a mais nova. */
+  addListedAccounts(...accounts: ListedAccount[]) {
+    this.listedAccounts.push(...accounts)
+  }
+
+  /** Segura só o próximo pedido da lista, até a função devolvida ser chamada. Os seguintes são atendidos na hora. */
+  holdNextList(): () => void {
+    const { released, release } = createGate()
+    this.listReleased = released
+    return release
   }
 
   /** Um link de confirmação que vale, para a conta com este nome e e-mail. */
@@ -365,6 +396,34 @@ export class SimulatedApi {
     return route.fulfill({ status: problem.status, contentType: 'application/problem+json', body: JSON.stringify(problem) })
   }
 
+  /** Como a API: 401 sem conta aberta e 404 sem o papel, antes de olhar os parâmetros. */
+  private async receiveList(route: Route) {
+    const parameters = Object.fromEntries(new URL(route.request().url()).searchParams)
+    this.receivedLists.push(parameters)
+    const released = this.listReleased
+    this.listReleased = Promise.resolve()
+    await released
+    if (await this.isOutOfReach(route)) return
+    if (!this.session) return this.answerProblem(route, 401, 'Nenhuma conta aberta')
+    if (!this.session.administrator) return this.answerProblem(route, 404, 'Not Found')
+    await route.fulfill({ json: this.findListedAccounts(parameters) })
+  }
+
+  private findListedAccounts({ search = '', role, sort = 'NAME_ASC', page = '0', size = '20' }: Record<string, string>) {
+    const terms = toSearchText(search).split(/\s+/).filter(Boolean)
+    const found = this.listedAccounts.filter(
+      (account) =>
+        (!role || account.role === role) &&
+        terms.every((term) => [account.name, account.email].some((text) => toSearchText(text).includes(term))),
+    )
+    const byName = (one: ListedAccount, other: ListedAccount) =>
+      toSearchText(one.name).localeCompare(toSearchText(other.name))
+    if (sort.startsWith('NAME')) found.sort(byName)
+    if (sort === 'NAME_DESC' || sort === 'NEWEST') found.reverse()
+    const first = Number(page) * Number(size)
+    return { items: found.slice(first, first + Number(size)), total: found.length }
+  }
+
   private async receiveSignUp(route: Route) {
     this.receivedSignUps.push(route.request().postDataJSON())
     this.receivedHeaders.push(route.request().headers())
@@ -494,6 +553,14 @@ export class SimulatedApi {
     })
     return true
   }
+}
+
+/** Como a API compara: sem acento e em minúsculas. */
+function toSearchText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
 }
 
 /** Uma promessa que só termina quando a função devolvida com ela é chamada. */

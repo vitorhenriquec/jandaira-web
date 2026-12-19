@@ -57,6 +57,19 @@ A `journey` também erra senhas de propósito. Depois de 100 erros em 15 minutos
 docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.failed_sign_ins"
 ```
 
+## Listas
+
+Toda lista do site pagina do mesmo jeito (AD-35). Uma tela nova não cria paginação própria: usa estas duas peças, que não conhecem contas nem usuários.
+
+- `usePagedList(rules, load)`, em `src/lists/`, guarda a lista no endereço: `pagina`, `itens`, `ordem`, `busca` e o filtro da tela, só quando diferem do padrão. Valor não previsto vira o padrão, e página além da última vira a última, sem entrada nova no histórico. `rules` diz as ordens, com o valor de cada uma na API, e o filtro. `load` pede a página à API, e vale sempre a última resposta pedida. As duas precisam ser as mesmas entre dois desenhos da tela: ficam fora do componente ou em `useCallback`.
+- `Pagination`, em `src/components/`, mostra "Itens por página", "Anterior", os números e "Próxima".
+
+Digitar na busca espera meio segundo antes de pedir a lista. Ao trocar de página, a tela leva o foco ao título da lista; `src/pages/Users.tsx` é o modelo.
+
+As páginas do administrador usam `AdministratorPage`, que trata a conta sem sessão ou sem o papel, também quando isso muda com a página aberta.
+
+O que se busca pode ser nome ou e-mail: não vai ao título da aba nem a log. O Caddy deste repositório e o de `jandaira-infra` cortam do log tudo depois do `?`.
+
 ## Regras de acessibilidade
 
 Uma violação da WCAG 2.2 AA reprova os testes. Toda página nova entra na lista de `tests/accessibility.spec.ts`.

@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { SimulatedApi } from './support/simulatedApi'
 
 const PASSWORD = 'Bola#73fim'
+const USERS = 'Ache uma pessoa e dê ou retire o papel de Revisor ou de Administrador.'
 const EMPTY = 'As telas da Administração aparecem aqui à medida que ficam prontas.'
 
 const header = (page: Page) => page.getByRole('banner')
@@ -50,12 +51,16 @@ test.describe('E01-REQ-34: the administrator signs in to "Administração"', () 
     await expect(header(page).getByRole('button', { name: 'Sair', exact: true })).toBeVisible()
   })
 
-  test('the empty page shows the title and the sentence, and the header marks the current page', async ({ page }) => {
+  test('the page shows the destination "Usuários", with its sentence, and the header marks the current page', async ({ page }) => {
     api.openAccount('Vitor', 'vitor', { administrator: true })
     await page.goto('/administracao')
 
     await expectAdministration(page)
-    await expect(page.getByRole('main')).toContainText(EMPTY)
+    const destination = page.getByRole('main').getByRole('listitem')
+    await expect(destination).toHaveCount(1)
+    await expect(destination).toContainText(USERS)
+    await expect(destination.getByRole('link', { name: 'Usuários' })).toHaveAttribute('href', '/administracao/usuarios')
+    await expect(page.getByRole('main')).not.toContainText(EMPTY)
     await expect(administrationLink(page)).toHaveAttribute('aria-current', 'page')
   })
 
@@ -111,7 +116,7 @@ test.describe('E01-REQ-34: the administrator signs in to "Administração"', () 
     await signIn(page, 'vitor@exemplo.com')
 
     await expectAdministration(page)
-    await expect(page.getByRole('main')).toContainText(EMPTY)
+    await expect(page.getByRole('main')).toContainText(USERS)
   })
 
   test('with the API down, shows the title and says so', async ({ page }) => {
@@ -122,13 +127,13 @@ test.describe('E01-REQ-34: the administrator signs in to "Administração"', () 
     await expect(page.getByRole('alert')).toHaveText(
       'Não conseguimos falar com a Jandaira. Tente de novo em alguns minutos.',
     )
-    await expect(page.getByRole('main')).not.toContainText(EMPTY)
+    await expect(page.getByRole('main')).not.toContainText(USERS)
   })
 
   test('signing out leads to "Você saiu"', async ({ page }) => {
     api.openAccount('Vitor', 'vitor', { administrator: true })
     await page.goto('/administracao')
-    await expect(page.getByRole('main')).toContainText(EMPTY)
+    await expect(page.getByRole('main')).toContainText(USERS)
 
     await header(page).getByRole('button', { name: 'Sair', exact: true }).click()
 
@@ -144,7 +149,7 @@ test.describe('E01-REQ-34: "Administração" does not exist for other accounts',
 
     await expect(page).toHaveTitle('Página não encontrada | Jandaira')
     await expect(page).toHaveURL('/administracao')
-    await expect(page.getByRole('main')).not.toContainText(EMPTY)
+    await expect(page.getByRole('main')).not.toContainText(USERS)
     await expect(header(page).getByRole('link', { name: 'Administração' })).toHaveCount(0)
   })
 

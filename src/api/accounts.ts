@@ -1,10 +1,13 @@
 import { ApiFailure, post, remove, request, send } from './client'
-import type { components } from './schema'
+import type { components, operations } from './schema'
 
 export type CreateAccountRequest = components['schemas']['CreateAccountRequest']
 export type SignInRequest = components['schemas']['SignInRequest']
 export type Session = components['schemas']['Session']
 export type EmailConfirmationDetails = components['schemas']['EmailConfirmationDetails']
+export type ListedAccount = components['schemas']['ListedAccount']
+export type AccountPage = components['schemas']['AccountPage']
+export type AccountQuery = NonNullable<operations['listAccounts']['parameters']['query']>
 export type PasswordResetCodeCheck = components['schemas']['PasswordResetCodeCheck']
 
 /** Cria a conta, abre a sessão em um cookie que o código do site não lê e fecha a que estava aberta neste navegador. */
@@ -80,4 +83,16 @@ export async function checkPasswordResetCode(check: PasswordResetCodeCheck): Pro
  */
 export async function changePasswordByCode(password: string): Promise<void> {
   await send('/api/v1/password-reset/password', { password })
+}
+
+/**
+ * A lista de usuários, só para o administrador. Falha com 'refused' 401 sem conta aberta e 'not-found' se a conta não
+ * tem, ou não tem mais, o papel.
+ */
+export async function listAccounts(query: AccountQuery, signal: AbortSignal): Promise<AccountPage> {
+  const given = Object.entries(query).filter(([, value]) => value !== undefined)
+  const parameters = new URLSearchParams(given.map(([name, value]) => [name, `${value}`]))
+  const page = await request<AccountPage>(`/api/v1/accounts?${parameters}`, { signal })
+  if (!page) throw new ApiFailure('server')
+  return page
 }
