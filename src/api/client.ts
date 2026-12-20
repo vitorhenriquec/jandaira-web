@@ -56,8 +56,17 @@ export async function request<Body>(path: string, options: RequestInit = {}): Pr
 }
 
 export function send<Body>(path: string, content: unknown): Promise<Body | null> {
+  return sendWith<Body>('POST', path, content)
+}
+
+/** Troca o que está no endereço. Repetir o mesmo pedido não troca de novo. */
+export function put<Body>(path: string, content: unknown): Promise<Body | null> {
+  return sendWith<Body>('PUT', path, content)
+}
+
+function sendWith<Body>(method: 'POST' | 'PUT', path: string, content: unknown): Promise<Body | null> {
   return request<Body>(path, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json', ...CSRF_PROTECTION },
     body: JSON.stringify(content),
   })

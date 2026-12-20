@@ -105,6 +105,132 @@ const usersStates: PageUnderTest[] = (
   ...state,
 }))
 
+const ROLE_ADDRESS = (index: number) => `/administracao/usuarios/${index}/papel?pagina=2`
+const REVIEWER = 20
+const WITHOUT_ROLE = 22
+const UNCONFIRMED = 21
+
+async function giveRole(page: Page) {
+  await page.getByLabel('Revisor').check()
+  await page.getByRole('button', { name: 'Dar o papel de Revisor' }).click()
+}
+
+const changeRoleStates: PageUnderTest[] = (
+  [
+    {
+      name: 'of a reviewer',
+      prepare: (page) => expect(page.getByLabel('Revisor (papel atual)')).toBeChecked(),
+    },
+    {
+      name: 'with the role to be taken',
+      prepare: async (page) => {
+        await page.getByLabel('Sem papel').check()
+        await expect(page.getByRole('button', { name: 'Tirar o papel de Revisor' })).toBeVisible()
+      },
+    },
+    {
+      name: 'with the role to be given',
+      path: ROLE_ADDRESS(WITHOUT_ROLE),
+      prepare: async (page) => {
+        await page.getByLabel('Revisor').check()
+        await expect(page.getByRole('heading', { name: 'O que vai mudar na hora' })).toBeVisible()
+      },
+    },
+    {
+      name: 'of an account without the e-mail confirmed',
+      path: ROLE_ADDRESS(UNCONFIRMED),
+      prepare: (page) => expect(page.getByText('Ainda não confirmou o e-mail')).toBeVisible(),
+    },
+    {
+      name: 'changed by someone else',
+      path: ROLE_ADDRESS(WITHOUT_ROLE),
+      prepare: async (page, api) => {
+        await page.getByLabel('Revisor').check()
+        api.changeRoleElsewhere(`${WITHOUT_ROLE}`, 'REVIEWER')
+        await page.getByRole('button', { name: 'Dar o papel de Revisor' }).click()
+        await expect(page.getByLabel('Revisor (papel atual)')).toBeChecked()
+      },
+    },
+    {
+      name: 'changed by someone else, and not read again',
+      path: ROLE_ADDRESS(WITHOUT_ROLE),
+      prepare: async (page, api) => {
+        await page.getByLabel('Revisor').check()
+        api.changeRoleElsewhere(`${WITHOUT_ROLE}`, 'REVIEWER')
+        api.loseNextAccountRead()
+        await page.getByRole('button', { name: 'Dar o papel de Revisor' }).click()
+        await expect(page.getByRole('button', { name: 'Tentar de novo' })).toBeVisible()
+      },
+    },
+    {
+      name: 'without internet',
+      path: ROLE_ADDRESS(WITHOUT_ROLE),
+      prepare: async (page, api) => {
+        await page.getByLabel('Revisor').check()
+        await api.setOffline(true)
+        await page.getByRole('button', { name: 'Dar o papel de Revisor' }).click()
+        await expect(page.getByText('Sem internet, não dá para mudar o papel.')).toBeVisible()
+      },
+    },
+    {
+      name: 'that did not open',
+      prepare: async (page, api) => {
+        await expect(page.getByLabel('Revisor (papel atual)')).toBeChecked()
+        api.loseNextAccountRead()
+        await page.reload()
+        await expect(page.getByRole('button', { name: 'Tentar de novo' })).toBeVisible()
+      },
+    },
+    {
+      name: 'saved, with "Desfazer"',
+      path: ROLE_ADDRESS(WITHOUT_ROLE),
+      prepare: async (page) => {
+        await giveRole(page)
+        await expect(page.getByRole('button', { name: 'Desfazer' })).toBeVisible()
+      },
+    },
+    {
+      name: 'undone',
+      path: ROLE_ADDRESS(WITHOUT_ROLE),
+      prepare: async (page) => {
+        await giveRole(page)
+        await page.getByRole('button', { name: 'Desfazer' }).click()
+        await expect(page.getByText('não tem mais o papel de Revisor.')).toBeFocused()
+      },
+    },
+    {
+      name: 'with "Desfazer" refused because someone else changed it',
+      path: ROLE_ADDRESS(WITHOUT_ROLE),
+      prepare: async (page, api) => {
+        await giveRole(page)
+        await expect(page.getByRole('button', { name: 'Desfazer' })).toBeVisible()
+        api.changeRoleElsewhere(`${WITHOUT_ROLE}`, null)
+        await page.getByRole('button', { name: 'Desfazer' }).click()
+        await expect(page.getByText('Outra pessoa já mudou o papel desta conta. Nada foi trocado.')).toBeFocused()
+        await expect(page).toHaveTitle('Usuários | Jandaira')
+      },
+    },
+    {
+      name: 'with "Desfazer" failing',
+      path: ROLE_ADDRESS(WITHOUT_ROLE),
+      prepare: async (page, api) => {
+        await giveRole(page)
+        await expect(page.getByText(LIST_COUNT)).toBeVisible()
+        api.goDown()
+        await page.getByRole('button', { name: 'Desfazer' }).click()
+        await expect(page.getByText('Não conseguimos falar com a Jandaira.')).toBeVisible()
+      },
+    },
+  ] satisfies Partial<PageUnderTest>[]
+).map(({ name, ...state }) => ({
+  name: `change role, ${name}`,
+  path: ROLE_ADDRESS(REVIEWER),
+  title: 'Mudar papel | Jandaira',
+  signedInAs: 'Vitor',
+  isAdministrator: true,
+  ...state,
+}))
+
 const sendAgainStates: PageUnderTest[] = (
   [
     {
@@ -533,6 +659,7 @@ const pages: PageUnderTest[] = [
     signedInAs: 'Ana Souza',
   },
   ...usersStates,
+  ...changeRoleStates,
   {
     name: 'signed out',
     path: '/voce-saiu',

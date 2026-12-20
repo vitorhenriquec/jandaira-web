@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type Page, test } from '@playwright/test'
-import { newEmail, signIn, signUp } from '../support/realAccount'
+import { confirmEmail, newEmail, readRoleNotice, signIn, signUp } from '../support/realAccount'
 
 /**
  * A conta que ganhou o papel pelo comando de jandaira-back, em ./scripts/preparar-administrador.sh. O comando roda
@@ -8,6 +8,10 @@ import { newEmail, signIn, signUp } from '../support/realAccount'
  */
 const ADMINISTRATOR = process.env.JANDAIRA_ADMINISTRADOR ?? ''
 const usersLink = (page: Page) => page.getByRole('main').getByRole('link', { name: 'Usuários' })
+
+/** Pela própria página: só o navegador conhece o endereço jandaira.localhost. */
+const readSession = (page: Page) =>
+  page.evaluate(async () => (await (await fetch('/api/v1/session')).json()) as { accountId: string; reviewer: boolean })
 
 const header = (page: Page) => page.getByRole('banner')
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -65,6 +69,40 @@ test('Vitor finds, without the accent, an account created just now', async ({ pa
   await expect(found).toContainText('Ainda não confirmou o e-mail, então não pode ter papel.')
 })
 
+test('Vitor gives Élisa the role of reviewer, she is told by e-mail, and he undoes it', async ({ page, browser }) => {
+  const name = `Élisa ${randomUUID().slice(0, 8)}`
+  const email = newEmail()
+  const elisa = await browser.newPage()
+  await signUp(elisa, name, email)
+  await expect(elisa.getByText(`Você entrou como ${name}.`)).toBeVisible()
+  await confirmEmail(elisa, email)
+  const isReviewer = async () => (await readSession(elisa)).reviewer
+  expect(await isReviewer()).toBe(false)
+
+  await page.goto('/entrar')
+  await signIn(page, ADMINISTRATOR)
+  await usersLink(page).click()
+  await page.getByLabel('Procurar pelo nome ou e-mail').fill(email)
+  await page.getByRole('link', { name: `Mudar papel de ${name}` }).click()
+  await page.getByRole('radio', { name: 'Revisor' }).check()
+  await page.getByRole('button', { name: 'Dar o papel de Revisor' }).click()
+
+  await expect(page.getByText(`Pronto. ${name} agora tem o papel de Revisor. A mudança já vale.`)).toBeFocused()
+  await expect(page.locator('.list > li')).toContainText('Revisor')
+  expect(await isReviewer()).toBe(true)
+  const notice = await readRoleNotice(page, email)
+  expect(notice).toContain(`Olá, ${name}.`)
+  expect(notice).toContain('Sua conta recebeu o papel de Revisor.')
+  expect(notice).toContain('Iniciativa independente, sem vínculo com o governo.')
+
+  await page.getByRole('button', { name: 'Desfazer' }).click()
+
+  await expect(page.getByText(`Pronto. ${name} não tem mais o papel de Revisor. A mudança já vale.`)).toBeFocused()
+  await expect(page.locator('.list .role')).toHaveCount(0)
+  expect(await isReviewer()).toBe(false)
+  await elisa.close()
+})
+
 test('Ana, without the role, finds no "Administração"', async ({ page }) => {
   await signUp(page, 'Ana Souza', newEmail())
   await expect(page.getByText('Você entrou como Ana Souza.')).toBeVisible()
@@ -77,4 +115,14 @@ test('Ana, without the role, finds no "Administração"', async ({ page }) => {
 
   await page.goto('/administracao/usuarios')
   await expect(page).toHaveTitle('Página não encontrada | Jandaira')
+
+  // A tela esconde, mas quem decide é a API: nem para si mesma ela consegue o papel.
+  const { accountId } = await readSession(page)
+  const status = await page.evaluate(async (id) => {
+    const headers = { 'Content-Type': 'application/json', 'X-Jandaira-Request': '1' }
+    const body = JSON.stringify({ role: 'REVIEWER', lastRoleChange: null })
+    return (await fetch(`/api/v1/accounts/${id}/role`, { method: 'PUT', headers, body })).status
+  }, accountId)
+  expect(status).toBe(404)
+  expect((await readSession(page)).reviewer).toBe(false)
 })

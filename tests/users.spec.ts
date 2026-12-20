@@ -144,14 +144,15 @@ test.describe('the accounts', () => {
     await openUsers(page)
 
     await expect(items(page)).toHaveText([
-      'Carla Diascarla@exemplo.comRevisor',
+      // O nome, depois de "Mudar papel", é só para o leitor de tela.
+      'Carla Diascarla@exemplo.comRevisorMudar papel de Carla Dias',
       'Davi Rochadavi@exemplo.comAinda não confirmou o e-mail, então não pode ter papel.',
       'Vitor (você)vitor@exemplo.comAdministrador',
-      'Vitoroutro@exemplo.com',
+      'Vitoroutro@exemplo.comMudar papel de Vitor',
     ])
     await expect(count(page)).toHaveText('4 contas')
     await expect(listTitle(page)).toHaveText('Todas as contas')
-    await expect(main(page).getByRole('button', { name: 'Mudar papel' })).toHaveCount(0)
+    await expect(items(page).getByRole('link')).toHaveCount(2)
   })
 
   test('open by name and can be sorted in four ways', async ({ page }) => {

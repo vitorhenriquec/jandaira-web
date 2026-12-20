@@ -1,4 +1,4 @@
-import { ApiFailure, post, remove, request, send } from './client'
+import { ApiFailure, post, put, remove, request, send } from './client'
 import type { components, operations } from './schema'
 
 export type CreateAccountRequest = components['schemas']['CreateAccountRequest']
@@ -8,6 +8,8 @@ export type EmailConfirmationDetails = components['schemas']['EmailConfirmationD
 export type ListedAccount = components['schemas']['ListedAccount']
 export type AccountPage = components['schemas']['AccountPage']
 export type AccountQuery = NonNullable<operations['listAccounts']['parameters']['query']>
+export type AccountRole = components['schemas']['AccountRole']
+export type ChangeRoleRequest = components['schemas']['ChangeRoleRequest']
 export type PasswordResetCodeCheck = components['schemas']['PasswordResetCodeCheck']
 
 /** Cria a conta, abre a sessão em um cookie que o código do site não lê e fecha a que estava aberta neste navegador. */
@@ -96,3 +98,26 @@ export async function listAccounts(query: AccountQuery, signal: AbortSignal): Pr
   if (!page) throw new ApiFailure('server')
   return page
 }
+
+/**
+ * Uma conta para "Mudar papel", só para o administrador. Falha com 'refused' 401 sem conta aberta e 'not-found' se a
+ * conta aberta não tem o papel, ou se a pedida não existe ou é de administrador.
+ */
+export async function readAccountRole(accountId: string, signal: AbortSignal): Promise<AccountRole> {
+  const account = await request<AccountRole>(accountPath(accountId), { signal })
+  if (!account) throw new ApiFailure('server')
+  return account
+}
+
+/**
+ * Dá ou tira o papel de Revisor e devolve a conta como ficou. Falha como a leitura e com 'refused' 409 se o papel
+ * mudou depois do `lastRoleChange` do pedido.
+ */
+export async function changeRole(accountId: string, change: ChangeRoleRequest): Promise<AccountRole> {
+  const account = await put<AccountRole>(`${accountPath(accountId)}/role`, change)
+  if (!account) throw new ApiFailure('server')
+  return account
+}
+
+// O identificador vem do endereço da tela, que qualquer pessoa pode montar.
+const accountPath = (accountId: string) => `/api/v1/accounts/${encodeURIComponent(accountId)}`

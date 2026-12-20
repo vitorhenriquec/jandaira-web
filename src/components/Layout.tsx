@@ -1,10 +1,16 @@
 import { useEffect, useRef } from 'react'
-import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router'
+import { Link, matchPath, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { useSession } from '../accounts/SessionProvider'
 import { useSignOut } from '../accounts/useSignOut'
 
 // "Minhas aulas" e a Administração levam a "Você saiu" assim que a conta fecha.
-const SIGNED_OUT_PATHS = ['/voce-saiu', '/minhas-aulas', '/administracao', '/administracao/usuarios']
+const SIGNED_OUT_PATHS = [
+  '/voce-saiu',
+  '/minhas-aulas',
+  '/administracao',
+  '/administracao/usuarios',
+  '/administracao/usuarios/:accountId/papel',
+]
 
 /** Cabeçalho, conteúdo e rodapé de todas as páginas. */
 export function Layout() {
@@ -16,16 +22,17 @@ export function Layout() {
   const isAccountOpen = session.status === 'open'
   const isAdministrator = session.status === 'open' && session.administrator
 
-  // Ao trocar de página, leva o foco ao título para o leitor de tela anunciar a mudança.
+  // Ao trocar de página, leva o foco ao título para o leitor de tela anunciar a mudança, a não ser que a página nova
+  // já o tenha levado a outro lugar, como a mensagem "Pronto".
   useEffect(() => {
-    if (previousPathname.current !== pathname) focusTitle(content.current)
+    if (previousPathname.current !== pathname && !isFocusInside(content.current)) focusTitle(content.current)
     previousPathname.current = pathname
   }, [pathname])
 
   // A conta pode ter sido aberta em outra aba desde a última página.
   useEffect(() => {
     // Quem acabou de sair fica em "Você saiu". A API diria que outra pessoa entrou, e a aba abriria a conta dela.
-    if (session.status === 'signed-out' && SIGNED_OUT_PATHS.includes(pathname)) return
+    if (session.status === 'signed-out' && SIGNED_OUT_PATHS.some((path) => matchPath(path, pathname))) return
     void refreshSession()
   }, [pathname, refreshSession])
 
@@ -121,6 +128,12 @@ function VisitorActions({ pathname }: { pathname: string }) {
       )}
     </div>
   )
+}
+
+/** O próprio conteúdo não conta: a página "não encontrada" o deixa com o foco ao sair. */
+function isFocusInside(content: HTMLElement | null): boolean {
+  const focused = document.activeElement
+  return focused !== content && content?.contains(focused) === true
 }
 
 function focusTitle(content: HTMLElement | null) {

@@ -533,6 +533,16 @@ a {
   font-weight: 700;
 }
 
+/* Só para o leitor de tela, como o nome da pessoa em um link repetido. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Onde a página fica, como "Administração › Usuários". */
 .trail {
   display: flex;
@@ -658,6 +668,15 @@ a {
   font-weight: 700;
 }
 
+/* "Mudar papel", um por conta: sublinhado, sem o peso de um botão. */
+.change-role-link {
+  position: relative; /* o nome escondido fica junto do link, e não estica a página */
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  font-weight: 700;
+}
+
 /* A paginação de todas as listas. */
 .pagination {
   display: flex;
@@ -729,6 +748,71 @@ a {
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Tela "Mudar papel": a conta, as opções, o que vai mudar e o botão. */
+.change-role {
+  max-width: 40rem;
+}
+
+/* Recebe o foco pelo código, quando "Tentar de novo" some. */
+.change-role:focus {
+  outline: none;
+}
+
+.change-role [role='status']:empty {
+  margin: 0;
+}
+
+.change-role .form {
+  gap: var(--space-2);
+}
+
+.change-role .form ul {
+  margin: 0;
+  padding-inline-start: 1.5rem;
+}
+
+.change-role .form .button {
+  align-self: flex-start;
+}
+
+.role-options {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.role-options legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-size: 1.3125rem;
+  font-weight: 700;
+}
+
+.role-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-1);
+  align-items: center;
+}
+
+.role-option input {
+  width: 1.5rem;
+  height: var(--touch-target);
+  margin: 0;
+  accent-color: var(--blue);
+}
+
+.role-option label {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-target);
+}
+
+.role-option .field-help {
+  grid-column: 2;
+  margin: 0 0 var(--space-1);
 }
 
 /* Movimento só para quem não pediu para reduzi-lo. */
