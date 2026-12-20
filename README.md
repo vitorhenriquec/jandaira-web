@@ -42,14 +42,14 @@ Depois, abra `https://jandaira.localhost:8443`. O navegador avisa que não conhe
 A `journey` precisa desse endereço, da infra em modo de desenvolvimento (`./scripts/iniciar.sh dev`, com o Mailpit) e da API e do worker de `../jandaira-back` ligados. Ela lê o link de confirmação no Mailpit. Uma das jornadas pede a mensagem de novo e, para isso, espera 1 minuto: a mensagem do cadastro conta no limite de 1 pedido por minuto. Ela deixa contas no banco local. Para apagar só essas contas, rode em `../jandaira-infra`:
 
 ```sh
-docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.role_history WHERE account_id IN (SELECT id FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid'); DELETE FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid'"
+docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.role_history WHERE account_id IN (SELECT id FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid') OR changed_by IN (SELECT id FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid'); DELETE FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid'"
 ```
 
-O histórico de papéis só se apaga assim, com o usuário `postgres`: o usuário da API não pode. Os pedidos de código de troca de senha dessas contas vão junto com elas.
+O histórico de papéis só se apaga assim, com o usuário `postgres`: o usuário da API não pode. Saem as mudanças das contas da jornada e as feitas pelo administrador dela, com as marcas de aviso enviado. Os pedidos de código de troca de senha dessas contas vão junto com elas.
 
 A jornada de "Esqueci a senha" lê o código na mensagem "Código para trocar sua senha", no Mailpit, e troca a senha de uma conta criada por ela. Enquanto os limites de erros e de pedidos não existem (história 1.25), essa tela fica só em `develop`.
 
-A jornada da Administração entra com uma conta administradora. `./scripts/preparar-administrador.sh` a cria pelo site, confirma o e-mail pelo Mailpit e dá o papel com o comando de `../jandaira-back`, como no servidor, e escreve só o e-mail. O comando roda na sua máquina, e não na `journey`, para o container dos testes não controlar o Docker. Sem `JANDAIRA_ADMINISTRADOR`, só essa jornada falha.
+A jornada da Administração entra com uma conta administradora. `./scripts/preparar-administrador.sh` a cria pelo site, confirma o e-mail pelo Mailpit e dá o papel com o comando de `../jandaira-back`, como no servidor, e escreve só o e-mail. Com ela, a jornada dá o papel de Revisor a uma conta criada na hora, lê o aviso no Mailpit e desfaz. O comando roda na sua máquina, e não na `journey`, para o container dos testes não controlar o Docker. Sem `JANDAIRA_ADMINISTRADOR`, só essa jornada falha.
 
 A `journey` também erra senhas de propósito. Depois de 100 erros em 15 minutos, a Jandaira barra a entrada de toda a sua rede, e a tela pede para esperar. Para não esperar, apague as contagens, que neste computador são só suas:
 
@@ -66,7 +66,9 @@ Toda lista do site pagina do mesmo jeito (AD-35). Uma tela nova não cria pagina
 
 Digitar na busca espera meio segundo antes de pedir a lista. Ao trocar de página, a tela leva o foco ao título da lista; `src/pages/Users.tsx` é o modelo.
 
-As páginas do administrador usam `AdministratorPage`, que trata a conta sem sessão ou sem o papel, também quando isso muda com a página aberta.
+As páginas do administrador usam `AdministratorPage`, que trata a conta sem sessão ou sem o papel, também quando isso muda com a página aberta. Um 404 da API mostra a página "não encontrada".
+
+Uma mensagem que aparece depois de trocar de página, como "Pronto" ao mudar um papel, fica na memória de uma rota-mãe (`RoleNoticeProvider`), e não no histórico do navegador, que guardaria o nome da pessoa no aparelho. O `Layout` leva o foco ao título da página nova, a não ser que ela já o tenha posto em outro lugar do conteúdo.
 
 O que se busca pode ser nome ou e-mail: não vai ao título da aba nem a log. O Caddy deste repositório e o de `jandaira-infra` cortam do log tudo depois do `?`.
 

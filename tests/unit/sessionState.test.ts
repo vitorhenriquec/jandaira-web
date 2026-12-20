@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Session } from '../../src/api/accounts'
 import { openState, type SessionState, stateAfterAnswer } from '../../src/accounts/sessionState'
 
 const ana = {
@@ -7,6 +8,7 @@ const ana = {
   accountEmail: 'ana@exemplo.com',
   emailConfirmed: false,
   administrator: false,
+  reviewer: false,
 }
 const otherAna = {
   accountId: '2',
@@ -14,7 +16,10 @@ const otherAna = {
   accountEmail: 'outra@exemplo.com',
   emailConfirmed: true,
   administrator: false,
+  reviewer: false,
 }
+/** O que a tela guarda da resposta: tudo, menos o papel de Revisor, que nenhuma tela usa ainda. */
+const opened = ({ reviewer: _, ...kept }: Session) => ({ status: 'open', ...kept })
 const withoutAccount: SessionState[] = [
   { status: 'loading' },
   { status: 'closed' },
@@ -24,7 +29,7 @@ const withoutAccount: SessionState[] = [
 
 describe('what a tab shows after the API says who has the account open', () => {
   it('a tab with the same account goes on', () => {
-    expect(stateAfterAnswer(openState(ana), ana)).toEqual({ status: 'open', ...ana })
+    expect(stateAfterAnswer(openState(ana), ana)).toEqual(opened(ana))
   })
 
   it('a tab never changes person, even when the names are the same', () => {
@@ -36,7 +41,7 @@ describe('what a tab shows after the API says who has the account open', () => {
   })
 
   it.each(withoutAccount)('a tab that is $status follows the answer', (previous) => {
-    expect(stateAfterAnswer(previous, ana)).toEqual({ status: 'open', ...ana })
+    expect(stateAfterAnswer(previous, ana)).toEqual(opened(ana))
     expect(stateAfterAnswer(previous, null)).toEqual({ status: 'closed' })
   })
 
@@ -49,7 +54,7 @@ describe('what a tab shows after the API says who has the account open', () => {
 
   it('a failure makes a tab forget an account that another tab put in doubt', () => {
     expect(stateAfterAnswer(openState(ana), 'unavailable', true)).toEqual({ status: 'unavailable' })
-    expect(stateAfterAnswer(openState(ana), ana, true)).toEqual({ status: 'open', ...ana })
+    expect(stateAfterAnswer(openState(ana), ana, true)).toEqual(opened(ana))
   })
 })
 
@@ -71,11 +76,11 @@ describe('the open state', () => {
 
   it('learns that the same account became an administrator, without signing in again', () => {
     const administrator = { ...ana, administrator: true }
-    expect(stateAfterAnswer(openState(ana), administrator)).toEqual({ status: 'open', ...administrator })
+    expect(stateAfterAnswer(openState(ana), administrator)).toEqual(opened(administrator))
   })
 
   it('learns that the same account confirmed the e-mail, in this or in another device', () => {
     const confirmed = { ...ana, emailConfirmed: true }
-    expect(stateAfterAnswer(openState(ana), confirmed)).toEqual({ status: 'open', ...confirmed })
+    expect(stateAfterAnswer(openState(ana), confirmed)).toEqual(opened(confirmed))
   })
 })

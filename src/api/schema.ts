@@ -22,6 +22,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lê uma conta e o papel dela, só para o administrador. */
+        get: operations["readAccountRole"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Dá ou tira o papel de Revisor, só para o administrador. Vale no pedido seguinte da pessoa. */
+        put: operations["changeAccountRole"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/email-confirmation": {
         parameters: {
             query?: never;
@@ -156,6 +190,35 @@ export interface components {
              */
             total: number;
         };
+        AccountRole: {
+            id: components["schemas"]["UUID"];
+            name: string;
+            email: string;
+            /**
+             * @description Nulo se a conta não tem papel.
+             * @enum {string|null}
+             */
+            role: "REVIEWER" | null;
+            /** @description Falso até a pessoa confirmar o e-mail. Antes disso, não pode ter papel. */
+            emailConfirmed: boolean;
+            /**
+             * Format: uuid
+             * @description A última mudança de papel desta conta, ou nulo. A troca a manda de volta.
+             */
+            lastRoleChange: string | null;
+        };
+        ChangeRoleRequest: {
+            /**
+             * @description O papel novo, ou nulo para tirar o de Revisor.
+             * @enum {string|null}
+             */
+            role: "REVIEWER" | null;
+            /**
+             * Format: uuid
+             * @description O lastRoleChange que a API informou desta conta, também quando ele é nulo. Se ele já não é o último, outra pessoa mudou o papel, e nada muda.
+             */
+            lastRoleChange: string | null;
+        };
         CreateAccountRequest: {
             /** @description Até 120 caracteres. Aparece nas aulas publicadas. */
             name: string;
@@ -228,6 +291,8 @@ export interface components {
             emailConfirmed: boolean;
             /** @description Verdadeiro se a conta tem o papel de Administrador. Lido do banco a cada pedido. */
             administrator: boolean;
+            /** @description Verdadeiro se a conta tem o papel de Revisor. Lido do banco a cada pedido. */
+            reviewer: boolean;
         };
         SignInRequest: {
             /** @description Maiúsculas e espaços nas pontas não fazem diferença. */
@@ -355,6 +420,129 @@ export interface operations {
                 };
             };
             /** @description Algum campo está fora da regra; `errors` diz qual e por quê. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    readAccountRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["UUID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A conta, com a última mudança de papel dela. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountRole"];
+                };
+            };
+            /** @description Nenhuma conta aberta neste navegador. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A conta aberta não tem o papel de Administrador, ou a conta pedida não existe ou tem esse papel. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeAccountRole: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path: {
+                id: components["schemas"]["UUID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description A conta já com o papel pedido. Repetir o mesmo pedido dá a mesma resposta, sem mudar de novo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountRole"];
+                };
+            };
+            /** @description Falta um campo, ou algum valor não é um dos previstos. A resposta não o repete. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nenhuma conta aberta neste navegador. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A conta aberta não tem o papel de Administrador, ou a conta pedida não existe ou tem esse papel. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O papel mudou depois de lastRoleChange. Nada muda; leia a conta de novo. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A conta não confirmou o e-mail, então não pode ter papel. */
             422: {
                 headers: {
                     [name: string]: unknown;

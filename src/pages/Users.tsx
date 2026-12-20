@@ -1,5 +1,5 @@
-import { useCallback, useRef } from 'react'
-import { Link } from 'react-router'
+import { useCallback, useEffect, useRef } from 'react'
+import { Link, useLocation } from 'react-router'
 import {
   ACCOUNT_LIST_RULES,
   ACCOUNT_ORDERS,
@@ -8,10 +8,12 @@ import {
   ROLE_FILTERS,
   ROLE_NAMES,
 } from '../accounts/accountList'
+import { useRoleNotice } from '../accounts/RoleNoticeProvider'
 import { useSession } from '../accounts/SessionProvider'
 import type { ListedAccount } from '../api/accounts'
 import { AdministratorPage, type CheckRefusal } from '../components/AdministratorPage'
 import { Pagination } from '../components/Pagination'
+import { RoleChangeNotice } from '../components/RoleChangeNotice'
 import { MAXIMUM_SEARCH_LENGTH } from '../lists/listAddress'
 import { describeListFailure } from '../lists/listFailure'
 import { describeCount } from '../lists/pages'
@@ -41,6 +43,7 @@ function Trail() {
 
 function AccountList({ checkRefusal }: { checkRefusal: CheckRefusal }) {
   const list = useAccountList(checkRefusal)
+  const notice = useNoticeOfFilter(list.filter)
   const title = useRef<HTMLHeadingElement>(null)
   const focusTitle = () => title.current?.focus()
 
@@ -58,6 +61,7 @@ function AccountList({ checkRefusal }: { checkRefusal: CheckRefusal }) {
   return (
     <div className="list-page">
       <p>Ache uma pessoa para dar ou tirar o papel de Revisor ou de Administrador.</p>
+      {notice && <RoleChangeNotice notice={notice} checkRefusal={checkRefusal} onListOutdated={list.tryAgain} />}
       <RoleFilter value={list.filter} onChange={(filter) => list.change({ filter, search: '' })} />
       <h2 ref={title} tabIndex={-1}>
         {ROLE_FILTERS.find(({ value }) => value === list.filter)?.title}
@@ -112,6 +116,17 @@ function useAccountList(checkRefusal: CheckRefusal) {
     [checkRefusal],
   )
   return usePagedList(ACCOUNT_LIST_RULES, load)
+}
+
+/** A mensagem "Pronto", que some quando a pessoa troca o filtro, também ao voltar. */
+function useNoticeOfFilter(filter: string) {
+  const { notice, clearNotice } = useRoleNotice()
+  const shownFilter = useRef(filter)
+  useEffect(() => {
+    if (shownFilter.current !== filter) clearNotice()
+    shownFilter.current = filter
+  }, [filter, clearNotice])
+  return notice
 }
 
 function describeList({ isLoading, failure, total, page, size, search }: ReturnType<typeof useAccountList>): string {
@@ -185,6 +200,7 @@ function OrderField({ value: current, onChange }: ControlProps) {
 
 function AccountItem({ account }: { account: ListedAccount }) {
   const { session } = useSession()
+  const { search } = useLocation()
   const isOwnAccount = session.status === 'open' && session.accountId === account.id
   return (
     <li>
@@ -194,6 +210,12 @@ function AccountItem({ account }: { account: ListedAccount }) {
       </p>
       <p className="list-detail long-word">{account.email}</p>
       {account.role && <p className="role">{ROLE_NAMES[account.role]}</p>}
+      {account.emailConfirmed && account.role !== 'ADMINISTRATOR' && (
+        // Leva os parâmetros da lista, para voltar ao mesmo ponto.
+        <Link className="change-role-link" to={`/administracao/usuarios/${account.id}/papel${search}`}>
+          Mudar papel<span className="visually-hidden"> de {account.name}</span>
+        </Link>
+      )}
       {!account.emailConfirmed && (
         <p className="list-detail">Ainda não confirmou o e-mail, então não pode ter papel.</p>
       )}

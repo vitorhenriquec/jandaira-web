@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Route } from '@playwright/test'
 import type {
+  AccountRole,
+  ChangeRoleRequest,
   CreateAccountRequest,
   EmailConfirmationDetails,
   ListedAccount,
@@ -78,6 +80,12 @@ export class SimulatedApi {
   readonly receivedLists: Record<string, string>[] = []
   /** Na ordem do cadastro, da mais antiga para a mais nova. */
   private readonly listedAccounts: ListedAccount[] = []
+  /** A conta e o corpo de cada pedido de troca de papel. */
+  readonly receivedRoleChanges: ({ id: string } & ChangeRoleRequest)[] = []
+  /** As mudanças de papel de cada conta, da mais velha para a mais nova. */
+  private readonly roleChanges = new Map<string, string[]>()
+  private roleAnswerReleased = Promise.resolve()
+  private isNextAccountReadLost = false
   private listReleased = Promise.resolve()
   private readReleased = Promise.resolve()
   private isDown = false
@@ -96,6 +104,8 @@ export class SimulatedApi {
     await context.route(/\/api\/v1\/accounts(\?.*)?$/, (route) =>
       route.request().method() === 'GET' ? api.receiveList(route) : api.receiveSignUp(route),
     )
+    await context.route('**/api/v1/accounts/*', (route) => api.receiveAccountRead(route))
+    await context.route('**/api/v1/accounts/*/role', (route) => api.receiveRoleChange(route))
     await context.route('**/api/v1/email-confirmation/details', (route) => api.receiveConfirmationDetails(route))
     await context.route('**/api/v1/email-confirmation', (route) => api.receiveConfirmation(route))
     await context.route('**/api/v1/email-confirmation/requests', (route) => api.receiveConfirmationEmailRequest(route))
@@ -116,7 +126,7 @@ export class SimulatedApi {
     accountId = accountName,
     { email = 'ana@exemplo.com', emailConfirmed = true, administrator = false } = {},
   ) {
-    this.session = { accountId, accountName, accountEmail: email, emailConfirmed, administrator }
+    this.session = { accountId, accountName, accountEmail: email, emailConfirmed, administrator, reviewer: false }
   }
 
   /** A conta existe, mas não está aberta. */
@@ -127,7 +137,7 @@ export class SimulatedApi {
     accountId = accountName,
     { administrator = false } = {},
   ) {
-    const session = { accountId, accountName, accountEmail: email, emailConfirmed: true, administrator }
+    const session = { accountId, accountName, accountEmail: email, emailConfirmed: true, administrator, reviewer: false }
     this.accounts.set(email, { password, session })
   }
 
@@ -144,6 +154,26 @@ export class SimulatedApi {
   /** Contas da lista de usuários, da mais antiga para a mais nova. */
   addListedAccounts(...accounts: ListedAccount[]) {
     this.listedAccounts.push(...accounts)
+  }
+
+  /** Outro administrador muda o papel de uma conta da lista: o que a tela leu dela fica velho. */
+  changeRoleElsewhere(id: string, role: ListedAccount['role']) {
+    const account = this.listedAccounts.find((listed) => listed.id === id)
+    if (!account) throw new Error(`A conta ${id} não está na lista`)
+    account.role = role
+    this.roleChanges.set(id, [...(this.roleChanges.get(id) ?? []), randomUUID()])
+  }
+
+  /** As próximas trocas de papel valem na hora, mas a resposta só chega depois. */
+  delayRoleAnswers(): () => void {
+    const { released, release } = createGate()
+    this.roleAnswerReleased = released
+    return release
+  }
+
+  /** O servidor não responde só à próxima leitura de uma conta. */
+  loseNextAccountRead() {
+    this.isNextAccountReadLost = true
   }
 
   /** Segura só o próximo pedido da lista, até a função devolvida ser chamada. Os seguintes são atendidos na hora. */
@@ -424,6 +454,49 @@ export class SimulatedApi {
     return { items: found.slice(first, first + Number(size)), total: found.length }
   }
 
+  private async receiveAccountRead(route: Route) {
+    if (await this.isOutOfReach(route)) return
+    if (this.isNextAccountReadLost) {
+      this.isNextAccountReadLost = false
+      return route.abort('connectionreset')
+    }
+    const account = await this.findAccountToChange(route)
+    if (account) await route.fulfill({ json: this.toAccountRole(account) })
+  }
+
+  /** Como a API: confere a última mudança, e o papel, a não ser que seja o mesmo, muda com mais uma linha. */
+  private async receiveRoleChange(route: Route) {
+    if (await this.isOutOfReach(route)) return
+    const account = await this.findAccountToChange(route)
+    if (!account) return
+    const change = route.request().postDataJSON() as ChangeRoleRequest
+    this.receivedRoleChanges.push({ id: account.id, ...change })
+    this.receivedHeaders.push(route.request().headers())
+    if (this.toAccountRole(account).lastRoleChange !== change.lastRoleChange) {
+      return this.answerProblem(route, 409, 'O papel já mudou')
+    }
+    if (account.role !== change.role) this.changeRoleElsewhere(account.id, change.role)
+    const json = this.toAccountRole(account)
+    await this.roleAnswerReleased
+    await route.fulfill({ json })
+  }
+
+  /** Responde 401 sem conta aberta, e 404 sem o papel, para conta desconhecida e para a de administrador. */
+  private async findAccountToChange(route: Route): Promise<ListedAccount | undefined> {
+    const id = new URL(route.request().url()).pathname.split('/')[4]
+    const account = this.listedAccounts.find((listed) => listed.id === id && listed.role !== 'ADMINISTRATOR')
+    if (this.session?.administrator && account) return account
+    await (this.session
+      ? this.answerProblem(route, 404, 'Not Found')
+      : this.answerProblem(route, 401, 'Nenhuma conta aberta'))
+    return undefined
+  }
+
+  private toAccountRole({ id, name, email, role, emailConfirmed }: ListedAccount): AccountRole {
+    const lastRoleChange = this.roleChanges.get(id)?.at(-1) ?? null
+    return { id, name, email, role: role === 'REVIEWER' ? role : null, emailConfirmed, lastRoleChange }
+  }
+
   private async receiveSignUp(route: Route) {
     this.receivedSignUps.push(route.request().postDataJSON())
     this.receivedHeaders.push(route.request().headers())
@@ -504,6 +577,7 @@ export class SimulatedApi {
       accountEmail: email,
       emailConfirmed: false,
       administrator: false,
+      reviewer: false,
     }
     this.session = session
     await released
