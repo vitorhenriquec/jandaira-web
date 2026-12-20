@@ -504,9 +504,9 @@ export class SimulatedApi {
 
   private findRoleRefusal(account: ListedAccount, change: ChangeRoleRequest) {
     if (account.role !== 'ADMINISTRATOR' && change.role !== 'ADMINISTRATOR') return undefined
+    if (!change.password) return this.refuseField('password', 'REQUIRED')
     const { passwordWait } = this
     if (passwordWait !== null) return (route: Route) => this.answerTooManyPasswords(route, passwordWait)
-    if (!change.password) return this.refuseField('password', 'REQUIRED')
     if (change.password !== this.findOpenPassword()) return this.refuseField('password', 'WRONG')
     if (change.role !== 'ADMINISTRATOR' && this.isOnlyAdministrator(account)) {
       return this.refuseField('role', 'LAST_ADMINISTRATOR')

@@ -59,6 +59,51 @@ async function prepareChange(page: Page, id: string, role: Parameters<typeof opt
   await password(page).fill(typed)
 }
 
+const GAIN_REVIEWER = [
+  'Passa a ver as aulas em revisão, sem o nome de quem escreveu.',
+  'Nunca revisa uma aula de que participa.',
+]
+const LOSE_REVIEWER = ['Deixa de ver as aulas em revisão.', 'Os pareceres que já deu continuam valendo.']
+const GAIN_ADMINISTRATOR = [
+  'Passa a abrir a Administração: escolas, usuários e aulas removidas.',
+  'Pode dar e tirar papéis, também o seu.',
+  'Não pode mais escrever, adaptar nem revisar aulas.',
+]
+const LOSE_ADMINISTRATOR = ['Deixa de abrir a Administração.', 'Passa a poder escrever aulas.']
+
+test.describe('E01-REQ-25: what the screen shows for each swap', () => {
+  const swaps = [
+    { id: 'elisa', to: 'Revisor', action: 'Dar o papel de Revisor', shown: GAIN_REVIEWER, asks: false },
+    { id: 'elisa', to: 'Administrador', action: 'Dar o papel de Administrador', shown: GAIN_ADMINISTRATOR, asks: true },
+    { id: 'carla', to: 'Sem papel', action: 'Tirar o papel de Revisor', shown: LOSE_REVIEWER, asks: false },
+    {
+      id: 'carla',
+      to: 'Administrador',
+      action: 'Dar o papel de Administrador',
+      shown: [...LOSE_REVIEWER, ...GAIN_ADMINISTRATOR],
+      asks: true,
+    },
+    { id: 'rita', to: 'Sem papel', action: 'Tirar o papel de Administrador', shown: LOSE_ADMINISTRATOR, asks: true },
+    {
+      id: 'rita',
+      to: 'Revisor',
+      action: 'Dar o papel de Revisor',
+      shown: [...LOSE_ADMINISTRATOR, ...GAIN_REVIEWER],
+      asks: true,
+    },
+  ] as const
+  for (const { id, to, action, shown, asks } of swaps) {
+    test(`${id} to "${to}"`, async ({ page }) => {
+      await page.goto(screenOf(id))
+      await option(page, to).check()
+
+      await expect(effects(page)).toHaveText([...shown])
+      await expect(main(page).locator('form button[type="submit"]')).toHaveText(action)
+      await expect(password(page)).toHaveCount(asks ? 1 : 0)
+    })
+  }
+})
+
 test.describe('E01-REQ-25: giving and taking the role of administrator', () => {
   test('giving it shows what changes, asks for the password and offers no "Desfazer"', async ({ page }) => {
     await page.goto(screenOf('elisa'))
@@ -83,14 +128,6 @@ test.describe('E01-REQ-25: giving and taking the role of administrator', () => {
     ])
   })
 
-  test('a reviewer who becomes administrator loses one role and gains the other', async ({ page }) => {
-    await page.goto(screenOf('carla'))
-    await option(page, 'Administrador').check()
-
-    await expect(effects(page).first()).toHaveText('Deixa de ver as aulas em revisão.')
-    await expect(effects(page)).toHaveCount(5)
-  })
-
   test('taking it from someone else, from the list', async ({ page }) => {
     await page.goto(USERS)
     await page.getByRole('link', { name: 'Mudar papel de Rita Alves' }).click()
@@ -113,6 +150,30 @@ test.describe('E01-REQ-25: giving and taking the role of administrator', () => {
 
     await expect(page.getByText('Pronto. Rita Alves agora tem o papel de Revisor. A mudança já vale.')).toBeFocused()
     await expect(undo(page)).toHaveCount(0)
+  })
+
+  test('giving, swapping and taking it go back to the same search and page each time', async ({ page }) => {
+    const people = Array.from({ length: 45 }, (_, index) => account(`p${index}`, `Pessoa ${`${index}`.padStart(2, '0')}`))
+    api.addListedAccounts(...people)
+    const list = `${USERS}?busca=pessoa&pagina=2`
+    const steps = [
+      { to: 'Administrador', action: 'Dar o papel de Administrador', saved: 'agora tem o papel de Administrador' },
+      { to: 'Revisor', action: 'Dar o papel de Revisor', saved: 'agora tem o papel de Revisor' },
+      { to: 'Administrador', action: 'Dar o papel de Administrador', saved: 'agora tem o papel de Administrador' },
+      { to: 'Sem papel', action: 'Tirar o papel de Administrador', saved: 'não tem mais o papel de Administrador' },
+    ] as const
+    await page.goto(list)
+    for (const { to, action, saved } of steps) {
+      await page.getByRole('link', { name: 'Mudar papel de Pessoa 25' }).click()
+      await option(page, to).check()
+      await password(page).fill(PASSWORD)
+      await button(page, action).click()
+
+      await expect(page.getByText(`Pronto. Pessoa 25 ${saved}. A mudança já vale.`)).toBeFocused()
+      await expect(page).toHaveURL(list)
+      await expect(count(page)).toHaveText('45 contas. Mostrando de 21 a 40')
+      await expect(undo(page)).toHaveCount(0)
+    }
   })
 
   test('the role of reviewer, alone, asks for no password', async ({ page }) => {
@@ -217,6 +278,40 @@ test.describe('E01-REQ-25: the password', () => {
   })
 })
 
+test.describe('switching the option while saving does nothing, and the refusal is about the one that was sent', () => {
+  /** Salva "Sem papel" em Rita e, antes da resposta, toca em "Revisor". */
+  async function switchWhileSaving(page: Page, typed: string) {
+    await prepareChange(page, 'rita', 'Sem papel', typed)
+    const release = api.holdRoleChanges()
+    await takeAdministrator(page).click()
+    await expect(takeAdministrator(page)).toHaveAttribute('aria-disabled', 'true')
+    await option(page, 'Revisor').click()
+    await expect(option(page, 'Revisor')).toBeFocused()
+    await expect(option(page, 'Sem papel')).toBeChecked()
+    await expect(password(page)).toHaveValue(typed)
+    release()
+  }
+
+  test('with the wrong password', async ({ page }) => {
+    await switchWhileSaving(page, 'errada')
+
+    await expect(password(page)).toBeFocused()
+    await expect(password(page)).toHaveAccessibleDescription(WRONG_PASSWORD)
+    await expect(option(page, 'Sem papel')).toBeChecked()
+    await option(page, 'Revisor').check()
+    await expect(page.getByText(WRONG_PASSWORD)).toHaveCount(0)
+  })
+
+  test('with too many attempts', async ({ page }) => {
+    api.limitPasswordChecks(900)
+    await switchWhileSaving(page, PASSWORD)
+
+    await expect(page.getByText('Foram muitas tentativas. Espere 15 minutos e tente de novo.')).toBeFocused()
+    await expect(option(page, 'Sem papel')).toBeChecked()
+    await expect(takeAdministrator(page)).toBeVisible()
+  })
+})
+
 test.describe('E01-REQ-28: the only administrator', () => {
   test('choosing another role says why not, without the action and without moving the focus', async ({ page }) => {
     api.changeRoleElsewhere('rita', null)
@@ -295,6 +390,21 @@ test.describe('E01-REQ-28: the own account', () => {
 
     await expect(title(page)).toHaveText(LEFT)
     await expect(administration(page)).toHaveCount(0)
+  })
+
+  test('the administration open in another tab is not found on its next request', async ({ page, context }) => {
+    const otherTab = await context.newPage()
+    await otherTab.goto(USERS)
+    await expect(count(otherTab)).toHaveText('4 contas')
+    await prepareChange(page, 'vitor', 'Sem papel')
+    await takeAdministrator(page).click()
+    await expect(title(page)).toHaveText(LEFT)
+
+    await button(otherTab, 'Revisores').click()
+
+    await expect(otherTab).toHaveTitle(NOT_FOUND)
+    await expect(main(otherTab)).not.toContainText('Carla Dias')
+    await expect(administration(otherTab)).toHaveCount(0)
   })
 
   test('reloading the page after that does not find it', async ({ page }) => {

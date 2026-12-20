@@ -175,11 +175,10 @@ interface RoleFormProps {
 }
 
 function RoleForm({ account, isOwnAccount, isUpToDate, ...handlers }: RoleFormProps) {
-  const [chosen, setChosen] = useState(account.role)
-  const [password, setPassword] = useState('')
-  const visibility = usePasswordVisibility()
   const form = useRef<HTMLFormElement>(null)
-  const { isSaving, refusals, save, ...saving } = useRoleSaving(account, form, handlers)
+  const saving = useRoleSaving(account, form, handlers)
+  const { chosen, choose, password, setPassword } = useRoleChoice(account, saving)
+  const visibility = usePasswordVisibility()
   const step = { before: account.role, after: chosen }
   // Com o papel atual escolhido, ou enquanto não se sabe qual ele é, não há o que salvar.
   const isChanging = isUpToDate && chosen !== account.role
@@ -187,70 +186,111 @@ function RoleForm({ account, isOwnAccount, isUpToDate, ...handlers }: RoleFormPr
   const change = isChanging && !isRefused ? describeChange(step, isOwnAccount) : undefined
   const needsPassword = involvesAdministrator(step)
 
-  function choose(role: ChosenRole) {
-    setChosen(role)
-    setPassword('')
-    saving.forgetRefusals(role === account.role)
-  }
-
   function submit(event: SyntheticEvent) {
     event.preventDefault()
     // Enter em uma opção envia o formulário mesmo sem botão.
     if (!change) return
     visibility.hideNow()
-    void save(chosen, needsPassword ? password : undefined)
+    void saving.save(chosen, needsPassword ? password : undefined)
   }
 
   return (
     <form ref={form} className="form" noValidate onSubmit={submit}>
       <RoleOptions chosen={chosen} current={isUpToDate ? account.role : undefined} onChoose={choose} />
-      {change && (
-        <section>
-          <h2>O que vai mudar na hora</h2>
-          <ul>
-            {change.effects.map((effect) => (
-              <li key={effect}>{effect}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {change && <RoleEffects effects={change.effects} />}
       {change && needsPassword && (
-        <PasswordField
-          name={PASSWORD_FIELD}
-          label="Confirme a sua senha de administrador"
-          autoComplete="current-password"
-          value={password}
-          error={refusals.password}
-          onChange={(value) => {
-            setPassword(value)
-            saving.forgetPasswordError()
-          }}
-          isVisible={visibility.isVisible}
-          onToggleVisibility={visibility.toggle}
-        />
+        <RolePassword value={password} error={saving.refusals.password} onChange={setPassword} visibility={visibility} />
       )}
+      <RoleRefusals refusals={saving.refusals} isOnlyAdministrator={isRefused} canSave={change !== undefined} />
+      {change && <SubmitButton isWaiting={saving.isSaving}>{change.action}</SubmitButton>}
+    </form>
+  )
+}
+
+/** A opção escolhida e a senha. Trocar de opção apaga a senha e os erros. */
+function useRoleChoice(account: AccountRole, saving: ReturnType<typeof useRoleSaving>) {
+  const [chosen, setChosen] = useState(account.role)
+  const [password, setPassword] = useState('')
+
+  function choose(role: ChosenRole) {
+    // A resposta que vai chegar é da opção enviada. As opções não ficam desativadas, o que tiraria o foco delas.
+    if (saving.isSaving) return
+    setChosen(role)
+    setPassword('')
+    saving.forgetRefusals(role === account.role)
+  }
+
+  function changePassword(value: string) {
+    setPassword(value)
+    saving.forgetPasswordError()
+  }
+
+  return { chosen, choose, password, setPassword: changePassword }
+}
+
+function RoleEffects({ effects }: { effects: string[] }) {
+  return (
+    <section>
+      <h2>O que vai mudar na hora</h2>
+      <ul>
+        {effects.map((effect) => (
+          <li key={effect}>{effect}</li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+interface RolePasswordProps {
+  value: string
+  error?: string
+  onChange: (value: string) => void
+  visibility: ReturnType<typeof usePasswordVisibility>
+}
+
+function RolePassword({ visibility, ...field }: RolePasswordProps) {
+  return (
+    <PasswordField
+      {...field}
+      name={PASSWORD_FIELD}
+      label="Confirme a sua senha de administrador"
+      autoComplete="current-password"
+      isVisible={visibility.isVisible}
+      onToggleVisibility={visibility.toggle}
+    />
+  )
+}
+
+interface RoleRefusalsProps {
+  refusals: Refusals
+  isOnlyAdministrator: boolean
+  canSave: boolean
+}
+
+function RoleRefusals({ refusals, isOnlyAdministrator, canSave }: RoleRefusalsProps) {
+  return (
+    <>
       {/* Existe desde o início: o leitor de tela só anuncia o que muda dentro dela. */}
       <div role="alert">
         {refusals.failure && <p className="error-text">{refusals.failure}</p>}
-        {isRefused && !refusals.isLast && (
+        {isOnlyAdministrator && !refusals.isLast && (
           <div className="notice">
             <p>{ONLY_ADMINISTRATOR}</p>
           </div>
         )}
       </div>
       {/* As duas recebem o foco, e o leitor de tela as lê por isso. Na região viva, elas seriam lidas duas vezes. */}
-      {isRefused && refusals.isLast && (
+      {isOnlyAdministrator && refusals.isLast && (
         <div className="notice">
           <FocusedMessage>{ONLY_ADMINISTRATOR}</FocusedMessage>
         </div>
       )}
-      {change && refusals.wait && (
+      {canSave && refusals.wait && (
         <div className="error-text">
           <FocusedMessage>{refusals.wait}</FocusedMessage>
         </div>
       )}
-      {change && <SubmitButton isWaiting={isSaving}>{change.action}</SubmitButton>}
-    </form>
+    </>
   )
 }
 
