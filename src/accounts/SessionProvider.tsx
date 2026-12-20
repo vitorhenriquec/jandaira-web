@@ -13,6 +13,8 @@ interface SessionControl {
   /** Recebe a conta que a API acabou de abrir, pelo cadastro ou por "Entrar", e avisa as outras abas. */
   receiveSession: (session: Session, isFormOnScreen: boolean) => Promise<void>
   refreshSession: () => Promise<void>
+  /** A API confirmou que esta conta tirou o próprio papel de Administrador: vale na tela sem outro pedido. */
+  loseAdministration: (accountId: string) => void
   /** Só termina bem quando a API confirma a saída. */
   signOut: () => Promise<void>
   /** Leva o e-mail de "Criar conta" a "Entrar". No endereço ou no histórico, ele ficaria no aparelho. */
@@ -94,6 +96,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     forgetAccount('signed-out')
   }, [forgetAccount])
 
+  const loseAdministration = useCallback(
+    (accountId: string) => {
+      const latest = latestSession.current
+      // A pessoa pode já ter saído, e outra ter entrado.
+      if (latest.status === 'open' && latest.accountId === accountId) change({ ...latest, administrator: false })
+    },
+    [change],
+  )
+
   const rememberEmail = useCallback((email: string) => {
     rememberedEmail.current = email
   }, [])
@@ -104,8 +115,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useFrozenPage(forgetBeforeFreezing, refreshSession)
 
   const control = useMemo(
-    () => ({ session, forgetCount, receiveSession, refreshSession, signOut, rememberEmail, readRememberedEmail }),
-    [session, forgetCount, receiveSession, refreshSession, signOut, rememberEmail, readRememberedEmail],
+    () => ({
+      session,
+      forgetCount,
+      receiveSession,
+      refreshSession,
+      loseAdministration,
+      signOut,
+      rememberEmail,
+      readRememberedEmail,
+    }),
+    [
+      session,
+      forgetCount,
+      receiveSession,
+      refreshSession,
+      loseAdministration,
+      signOut,
+      rememberEmail,
+      readRememberedEmail,
+    ],
   )
   return <SessionContext value={control}>{children}</SessionContext>
 }

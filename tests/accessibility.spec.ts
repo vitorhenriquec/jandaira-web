@@ -115,6 +115,24 @@ async function giveRole(page: Page) {
   await page.getByRole('button', { name: 'Dar o papel de Revisor' }).click()
 }
 
+const ROLE_PASSWORD = 'Bola#73fim'
+
+/** Abre "Mudar papel" da própria conta, que também está na lista. Sem outro administrador, ela é a única. */
+async function openOwnRole(page: Page, api: SimulatedApi, { isOnly = false } = {}) {
+  const others = { emailConfirmed: true, role: 'ADMINISTRATOR' as const }
+  api.registerAccount('vitor@exemplo.com', ROLE_PASSWORD, 'Vitor')
+  api.addListedAccounts({ id: 'Vitor', name: 'Vitor', email: 'vitor@exemplo.com', ...others })
+  if (!isOnly) api.addListedAccounts({ id: 'rita', name: 'Rita', email: 'rita@exemplo.com', ...others })
+  await page.goto('/administracao/usuarios/Vitor/papel')
+  await page.getByLabel('Sem papel').check()
+}
+
+/** Escreve a senha e tira o próprio papel de Administrador. */
+async function leaveAdministration(page: Page, password: string) {
+  await page.getByLabel('Confirme a sua senha de administrador').fill(password)
+  await page.getByRole('button', { name: 'Tirar o papel de Administrador' }).click()
+}
+
 const changeRoleStates: PageUnderTest[] = (
   [
     {
@@ -219,6 +237,76 @@ const changeRoleStates: PageUnderTest[] = (
         api.goDown()
         await page.getByRole('button', { name: 'Desfazer' }).click()
         await expect(page.getByText('Não conseguimos falar com a Jandaira.')).toBeVisible()
+      },
+    },
+    {
+      name: 'with the role of administrator to be given',
+      path: ROLE_ADDRESS(WITHOUT_ROLE),
+      prepare: async (page) => {
+        await page.getByLabel('Administrador').check()
+        await expect(page.getByLabel('Confirme a sua senha de administrador')).toBeVisible()
+      },
+    },
+    {
+      name: 'without the password',
+      path: ROLE_ADDRESS(WITHOUT_ROLE),
+      prepare: async (page) => {
+        await page.getByLabel('Administrador').check()
+        await page.getByRole('button', { name: 'Dar o papel de Administrador' }).click()
+        await expect(page.getByText('Escreva a sua senha para mudar o papel.')).toBeVisible()
+      },
+    },
+    {
+      name: 'of the own account, with the wrong password',
+      prepare: async (page, api) => {
+        await openOwnRole(page, api)
+        await leaveAdministration(page, 'errada')
+        await expect(page.getByText('A senha não está certa. Nada foi mudado.')).toBeVisible()
+      },
+    },
+    {
+      name: 'after too many wrong passwords',
+      prepare: async (page, api) => {
+        await openOwnRole(page, api)
+        api.limitPasswordChecks(900)
+        await leaveAdministration(page, 'errada')
+        await expect(page.getByText('Espere 15 minutos e tente de novo.')).toBeFocused()
+      },
+    },
+    {
+      name: 'of the only administrator',
+      prepare: async (page, api) => {
+        await openOwnRole(page, api, { isOnly: true })
+        await expect(page.getByText('Não dá para fazer esta mudança.')).toBeVisible()
+      },
+    },
+    {
+      name: 'of who became the only administrator while saving',
+      prepare: async (page, api) => {
+        await openOwnRole(page, api)
+        api.changeRoleElsewhere('rita', null)
+        await leaveAdministration(page, ROLE_PASSWORD)
+        await expect(page.getByText('Não dá para fazer esta mudança.').locator('..')).toBeFocused()
+      },
+    },
+    {
+      name: 'given to another administrator, without "Desfazer"',
+      path: ROLE_ADDRESS(WITHOUT_ROLE),
+      prepare: async (page, api) => {
+        api.registerAccount('vitor@exemplo.com', ROLE_PASSWORD, 'Vitor')
+        await page.getByLabel('Administrador').check()
+        await page.getByLabel('Confirme a sua senha de administrador').fill(ROLE_PASSWORD)
+        await page.getByRole('button', { name: 'Dar o papel de Administrador' }).click()
+        await expect(page.getByText('agora tem o papel de Administrador.')).toBeFocused()
+      },
+    },
+    {
+      name: 'after leaving the administration',
+      prepare: async (page, api) => {
+        await openOwnRole(page, api)
+        await leaveAdministration(page, ROLE_PASSWORD)
+        const left = page.getByRole('heading', { name: 'Você não tem mais o papel de Administrador' })
+        await expect(left).toBeFocused()
       },
     },
   ] satisfies Partial<PageUnderTest>[]

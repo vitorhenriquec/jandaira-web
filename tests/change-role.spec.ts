@@ -15,6 +15,7 @@ const SERVER = 'Não conseguimos falar com a Jandaira. Tente de novo em alguns m
 
 const main = (page: Page) => page.getByRole('main')
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
+const administrator = (page: Page) => page.getByRole('radio', { name: 'Administrador' })
 const none = (page: Page) => page.getByRole('radio', { name: 'Sem papel' })
 const reviewer = (page: Page) => page.getByRole('radio', { name: 'Revisor' })
 const give = (page: Page) => page.getByRole('button', { name: 'Dar o papel de Revisor' })
@@ -64,12 +65,13 @@ async function giveToElisa(page: Page, query = '') {
 }
 
 test.describe('E01-REQ-25: opening the screen', () => {
-  test('only confirmed accounts without the administrator role have "Mudar papel", with the name', async ({ page }) => {
+  test('every confirmed account has "Mudar papel", with the name, also the own one', async ({ page }) => {
     await page.goto(USERS)
 
     await expect(main(page).locator('.list').getByRole('link')).toHaveText([
       'Mudar papel de Carla Dias',
       'Mudar papel de Élisa Nunes',
+      'Mudar papel de Vitor',
     ])
     await expect(item(page, 'Davi Rocha')).toContainText('Ainda não confirmou o e-mail, então não pode ter papel.')
 
@@ -86,12 +88,15 @@ test.describe('E01-REQ-25: opening the screen', () => {
     await expect(main(page)).toContainText('Carla Dias')
     await expect(main(page)).toContainText('carla@exemplo.com')
     const options = page.getByRole('group', { name: 'Qual é o papel desta conta?' }).getByRole('radio')
-    await expect(options).toHaveCount(2)
+    await expect(options).toHaveCount(3)
     await expect(options.nth(0)).toHaveAccessibleName('Sem papel')
     await expect(options.nth(0)).toHaveAccessibleDescription('Escreve e publica as próprias aulas.')
     await expect(options.nth(1)).toHaveAccessibleName('Revisor (papel atual)')
     await expect(options.nth(1)).toHaveAccessibleDescription('Também dá parecer em aulas de que não participa.')
     await expect(options.nth(1)).toBeChecked()
+    await expect(options.nth(2)).toHaveAccessibleName('Administrador')
+    await expect(options.nth(2)).toHaveAccessibleDescription('Só administra. Não escreve nem revisa aulas.')
+    await expect(main(page)).not.toContainText('(você)')
     await expect(effects(page)).toHaveCount(0)
     await expect(main(page).getByRole('button')).toHaveCount(0)
   })
@@ -106,8 +111,8 @@ test.describe('E01-REQ-25: opening the screen', () => {
     await expect(main(page).getByRole('button')).toHaveCount(0)
   })
 
-  test('an unknown account and the one of an administrator are not found', async ({ page }) => {
-    for (const id of ['ninguem', 'vitor', 'a%2Fb']) {
+  test('an unknown account is not found', async ({ page }) => {
+    for (const id of ['ninguem', 'a%2Fb']) {
       await page.goto(`${USERS}/${id}/papel`)
       await expect(page).toHaveTitle(NOT_FOUND)
       await expect(main(page)).toBeFocused()
@@ -122,22 +127,6 @@ test.describe('E01-REQ-25: opening the screen', () => {
 
     await expect(page).toHaveURL('/')
     await expect(title(page)).toBeFocused()
-  })
-
-  test('going back from "not found" to the list shows the list, with the focus on the title', async ({ page }) => {
-    await page.goto(USERS)
-    const link = page.getByRole('link', { name: 'Mudar papel de Élisa Nunes' })
-    await expect(link).toBeVisible()
-    api.changeRoleElsewhere('elisa', 'ADMINISTRATOR')
-    await link.click()
-    await expect(page).toHaveTitle(NOT_FOUND)
-    await expect(main(page)).toBeFocused()
-
-    await page.goBack()
-
-    await expect(page).toHaveTitle('Usuários | Jandaira')
-    await expect(title(page)).toBeFocused()
-    await expect(roleIn(page, 'Élisa Nunes')).toHaveText('Administrador')
   })
 
   test('for an account without the administrator role, the page does not exist', async ({ page }) => {
@@ -426,14 +415,16 @@ test.describe('when someone else already changed the role', () => {
     await expect(tryAgain(page)).toHaveCount(0)
   })
 
-  test('if the account is now an administrator, it is not found', async ({ page }) => {
+  test('if the account is now an administrator, keeps the choice and asks for the password', async ({ page }) => {
     await page.goto(ELISA)
     await reviewer(page).check()
     api.changeRoleElsewhere('elisa', 'ADMINISTRATOR')
     await give(page).click()
 
-    await expect(page).toHaveTitle(NOT_FOUND)
-    await expect(main(page)).toBeFocused()
+    await expect(page.getByText(CHANGED)).toBeFocused()
+    await expect(administrator(page)).toHaveAccessibleName('Administrador (papel atual)')
+    await expect(reviewer(page)).toBeChecked()
+    await expect(page.getByLabel('Confirme a sua senha de administrador')).toHaveValue('')
   })
 
   test('"Desfazer" gives place to the notice, and the list is updated', async ({ page }) => {

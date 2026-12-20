@@ -49,7 +49,7 @@ O histórico de papéis só se apaga assim, com o usuário `postgres`: o usuári
 
 A jornada de "Esqueci a senha" lê o código na mensagem "Código para trocar sua senha", no Mailpit, e troca a senha de uma conta criada por ela. Enquanto os limites de erros e de pedidos não existem (história 1.25), essa tela fica só em `develop`.
 
-A jornada da Administração entra com uma conta administradora. `./scripts/preparar-administrador.sh` a cria pelo site, confirma o e-mail pelo Mailpit e dá o papel com o comando de `../jandaira-back`, como no servidor, e escreve só o e-mail. Com ela, a jornada dá o papel de Revisor a uma conta criada na hora, lê o aviso no Mailpit e desfaz. O comando roda na sua máquina, e não na `journey`, para o container dos testes não controlar o Docker. Sem `JANDAIRA_ADMINISTRADOR`, só essa jornada falha.
+A jornada da Administração entra com uma conta administradora. `./scripts/preparar-administrador.sh` a cria pelo site, confirma o e-mail pelo Mailpit e dá o papel com o comando de `../jandaira-back`, como no servidor, e escreve só o e-mail. Com ela, a jornada dá o papel de Revisor a uma conta criada na hora, lê o aviso no Mailpit e desfaz. Depois, com a senha, dá o de Administrador a outra conta, lê o aviso e o tira. O comando roda na sua máquina, e não na `journey`, para o container dos testes não controlar o Docker. Sem `JANDAIRA_ADMINISTRADOR`, só essa jornada falha.
 
 A `journey` também erra senhas de propósito. Depois de 100 erros em 15 minutos, a Jandaira barra a entrada de toda a sua rede, e a tela pede para esperar. Para não esperar, apague as contagens, que neste computador são só suas:
 
@@ -66,11 +66,13 @@ Toda lista do site pagina do mesmo jeito (AD-35). Uma tela nova não cria pagina
 
 Digitar na busca espera meio segundo antes de pedir a lista. Ao trocar de página, a tela leva o foco ao título da lista; `src/pages/Users.tsx` é o modelo.
 
-As páginas do administrador usam `AdministratorPage`, que trata a conta sem sessão ou sem o papel, também quando isso muda com a página aberta. Um 404 da API mostra a página "não encontrada".
+As páginas do administrador usam `AdministratorPage`, que trata a conta sem sessão ou sem o papel, também quando isso muda com a página aberta. Um 404 da API mostra a página "não encontrada". Quem tira o próprio papel em "Mudar papel" o perde na hora também na memória do site (`loseAdministration`, de `SessionProvider`), sem outro pedido, mesmo que já esteja em outra página.
 
 Uma mensagem que aparece depois de trocar de página, como "Pronto" ao mudar um papel, fica na memória de uma rota-mãe (`RoleNoticeProvider`), e não no histórico do navegador, que guardaria o nome da pessoa no aparelho. O `Layout` leva o foco ao título da página nova, a não ser que ela já o tenha posto em outro lugar do conteúdo.
 
 O que se busca pode ser nome ou e-mail: não vai ao título da aba nem a log. O Caddy deste repositório e o de `jandaira-infra` cortam do log tudo depois do `?`.
+
+Dar ou tirar o papel de Administrador pede a senha de quem muda, com `PasswordField`, e não tem "Desfazer". A senha fica só no formulário: trocar de opção a apaga, e ela não vai ao endereço, ao histórico nem a mensagem de erro.
 
 ## Regras de acessibilidade
 

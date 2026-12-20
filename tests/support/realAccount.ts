@@ -63,11 +63,11 @@ export async function readResetCode(page: Page, email: string, count = 1): Promi
   return code
 }
 
-/** Espera chegar ao Mailpit a mensagem de papel novo e devolve o texto dela. */
-export async function readRoleNotice(page: Page, email: string): Promise<string> {
+/** Espera chegar ao Mailpit a mensagem do papel novo e devolve o texto dela. */
+export async function readRoleNotice(page: Page, email: string, role: 'Revisor' | 'Administrador'): Promise<string> {
   let text = ''
   await expect(async () => {
-    const query = encodeURIComponent(`to:"${email}" subject:"Você agora é Revisor na Jandaira"`)
+    const query = encodeURIComponent(`to:"${email}" subject:"Você agora é ${role} na Jandaira"`)
     const found = await (await page.request.get(`${MAILBOX}/api/v1/search?query=${query}`)).json()
     expect(found.messages).toHaveLength(1)
     text = (await (await page.request.get(`${MAILBOX}/api/v1/message/${found.messages[0].ID}`)).json()).Text

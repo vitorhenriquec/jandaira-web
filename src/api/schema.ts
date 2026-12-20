@@ -47,7 +47,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Dá ou tira o papel de Revisor, só para o administrador. Vale no pedido seguinte da pessoa. */
+        /** Dá, troca ou tira o papel de uma conta, só para o administrador. Vale no pedido seguinte da pessoa. */
         put: operations["changeAccountRole"];
         post?: never;
         delete?: never;
@@ -198,7 +198,7 @@ export interface components {
              * @description Nulo se a conta não tem papel.
              * @enum {string|null}
              */
-            role: "REVIEWER" | null;
+            role: "REVIEWER" | "ADMINISTRATOR" | null;
             /** @description Falso até a pessoa confirmar o e-mail. Antes disso, não pode ter papel. */
             emailConfirmed: boolean;
             /**
@@ -206,18 +206,22 @@ export interface components {
              * @description A última mudança de papel desta conta, ou nulo. A troca a manda de volta.
              */
             lastRoleChange: string | null;
+            /** @description Verdadeiro se ninguém mais tem o papel de Administrador. Esta conta não pode perdê-lo. */
+            onlyAdministrator: boolean;
         };
         ChangeRoleRequest: {
             /**
-             * @description O papel novo, ou nulo para tirar o de Revisor.
+             * @description O papel novo, ou nulo para ficar sem papel.
              * @enum {string|null}
              */
-            role: "REVIEWER" | null;
+            role: "REVIEWER" | "ADMINISTRATOR" | null;
             /**
              * Format: uuid
              * @description O lastRoleChange que a API informou desta conta, também quando ele é nulo. Se ele já não é o último, outra pessoa mudou o papel, e nada muda.
              */
             lastRoleChange: string | null;
+            /** @description A senha de quem pede. Obrigatória para dar ou retirar o papel de Administrador; nas outras mudanças, é ignorada. */
+            password?: string | null;
         };
         CreateAccountRequest: {
             /** @description Até 120 caracteres. Aparece nas aulas publicadas. */
@@ -459,7 +463,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A conta aberta não tem o papel de Administrador, ou a conta pedida não existe ou tem esse papel. */
+            /** @description A conta aberta não tem o papel de Administrador, ou a conta pedida não existe. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -524,7 +528,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A conta aberta não tem o papel de Administrador, ou a conta pedida não existe ou tem esse papel. */
+            /** @description A conta aberta não tem o papel de Administrador, ou a conta pedida não existe. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -542,9 +546,20 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A conta não confirmou o e-mail, então não pode ter papel. */
+            /** @description Nada mudou. Em errors, password com REQUIRED ou WRONG é a senha de quem pede, que falta ou não confere, e role com LAST_ADMINISTRATOR é a única conta de administrador. Sem errors, a conta não confirmou o e-mail, então não pode ter papel. A sessão continua aberta. */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Muitas senhas erradas, somadas às de entrar. Vale também para a senha certa. A sessão continua aberta, e as mudanças sem o papel de Administrador continuam valendo. */
+            429: {
+                headers: {
+                    /** @description Quantos segundos faltam para poder tentar de novo. */
+                    "Retry-After": number;
                     [name: string]: unknown;
                 };
                 content: {
