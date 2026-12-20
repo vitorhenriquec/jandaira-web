@@ -199,6 +199,18 @@ const changeRoleStates: PageUnderTest[] = (
       },
     },
     {
+      name: 'with "Desfazer" refused because someone else changed it',
+      path: ROLE_ADDRESS(WITHOUT_ROLE),
+      prepare: async (page, api) => {
+        await giveRole(page)
+        await expect(page.getByRole('button', { name: 'Desfazer' })).toBeVisible()
+        api.changeRoleElsewhere(`${WITHOUT_ROLE}`, null)
+        await page.getByRole('button', { name: 'Desfazer' }).click()
+        await expect(page.getByText('Outra pessoa já mudou o papel desta conta. Nada foi trocado.')).toBeFocused()
+        await expect(page).toHaveTitle('Usuários | Jandaira')
+      },
+    },
+    {
       name: 'with "Desfazer" failing',
       path: ROLE_ADDRESS(WITHOUT_ROLE),
       prepare: async (page, api) => {
