@@ -1,8 +1,9 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { isSessionEnded } from '../accounts/confirmationRequestFailure'
 import { signInPath } from '../accounts/returnPath'
 import { useSession } from '../accounts/SessionProvider'
+import type { SessionState } from '../accounts/sessionState'
 import { ApiFailure } from '../api/client'
 import { NotFound } from '../pages/NotFound'
 
@@ -21,6 +22,7 @@ export function AdministratorPage({ title, trail, children }: AdministratorPageP
   const { session } = useSession()
   const location = useLocation()
   const { hasSessionEnded, isMissing, checkRefusal } = useRefusals()
+  useFocusWhenRoleIsLost(session)
   // A sessão lida de novo diria "Você saiu"; quem a perdeu no meio vai a "Entrar", que pede para entrar de novo.
   const isSessionGone = hasSessionEnded && session.status !== 'open'
   if (isSessionGone || session.status === 'closed') return <Navigate to={signInPath(location)} replace />
@@ -39,6 +41,20 @@ export function AdministratorPage({ title, trail, children }: AdministratorPageP
       {session.status === 'open' && children(checkRefusal)}
     </>
   )
+}
+
+/**
+ * Quem tirou o próprio papel e já estava em outra página do administrador a vê sumir quando a resposta chega. Se o foco
+ * estava nela, vai ao conteúdo; se estava em outro lugar, fica onde está.
+ */
+function useFocusWhenRoleIsLost(session: SessionState) {
+  const isAdministrator = session.status === 'open' && session.administrator
+  const wasAdministrator = useRef(false)
+  useEffect(() => {
+    const hasLostRole = wasAdministrator.current && session.status === 'open' && !session.administrator
+    wasAdministrator.current = isAdministrator
+    if (hasLostRole && document.activeElement === document.body) document.querySelector<HTMLElement>('main')?.focus()
+  }, [session, isAdministrator])
 }
 
 /**

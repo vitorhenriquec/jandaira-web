@@ -209,7 +209,7 @@ function AccountItem({ account, listAddress }: { account: ListedAccount; listAdd
       </p>
       <p className="list-detail long-word">{account.email}</p>
       {account.role && <p className="role">{ROLE_NAMES[account.role]}</p>}
-      {account.emailConfirmed && account.role !== 'ADMINISTRATOR' && (
+      {account.emailConfirmed && (
         // Leva os parâmetros da lista, para voltar ao mesmo ponto.
         <Link className="change-role-link" to={`/administracao/usuarios/${account.id}/papel${listAddress}`}>
           Mudar papel<span className="visually-hidden"> de {account.name}</span>

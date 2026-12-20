@@ -51,7 +51,8 @@ function useUndo(notice: RoleNotice, checkRefusal: CheckRefusal, onListOutdated:
     setIsUndoing(true)
     setFailure(undefined)
     try {
-      finish(describeSaved(await changeRole(notice.undo.accountId, notice.undo.request)))
+      // Só as mudanças entre "Sem papel" e Revisor têm "Desfazer": quem fica sem papel perdeu o de Revisor.
+      finish(describeSaved(await changeRole(notice.undo.accountId, notice.undo.request), 'REVIEWER'))
     } catch (failed) {
       if (isAlreadyChanged(failed)) return finish(ALREADY_CHANGED)
       await checkRefusal(failed)

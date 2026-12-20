@@ -101,7 +101,7 @@ export async function listAccounts(query: AccountQuery, signal: AbortSignal): Pr
 
 /**
  * Uma conta para "Mudar papel", só para o administrador. Falha com 'refused' 401 sem conta aberta e 'not-found' se a
- * conta aberta não tem o papel, ou se a pedida não existe ou é de administrador.
+ * conta aberta não tem o papel, ou se a pedida não existe.
  */
 export async function readAccountRole(accountId: string, signal: AbortSignal): Promise<AccountRole> {
   const account = await request<AccountRole>(accountPath(accountId), { signal })
@@ -110,8 +110,10 @@ export async function readAccountRole(accountId: string, signal: AbortSignal): P
 }
 
 /**
- * Dá ou tira o papel de Revisor e devolve a conta como ficou. Falha como a leitura e com 'refused' 409 se o papel
- * mudou depois do `lastRoleChange` do pedido.
+ * Dá, troca ou tira o papel e devolve a conta como ficou. Com o papel de Administrador, o pedido leva a senha de quem
+ * muda, só no corpo. Falha como a leitura; com 'refused' 409 se o papel mudou depois do `lastRoleChange` do pedido;
+ * com 'refused' 422 se a senha não confere, ou se é a única conta de administrador, o que `fieldErrors` diz; e com
+ * 'limited' depois de muitas senhas erradas. Em todas, a conta de quem muda continua aberta.
  */
 export async function changeRole(accountId: string, change: ChangeRoleRequest): Promise<AccountRole> {
   const account = await put<AccountRole>(`${accountPath(accountId)}/role`, change)

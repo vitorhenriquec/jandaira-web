@@ -85,7 +85,10 @@ export class SimulatedApi {
   /** As mudanças de papel de cada conta, da mais velha para a mais nova. */
   private readonly roleChanges = new Map<string, string[]>()
   private roleAnswerReleased = Promise.resolve()
+  private roleRequestReleased = Promise.resolve()
   private isNextAccountReadLost = false
+  /** A espera em segundos, enquanto a API recusa conferir a senha de quem muda um papel. */
+  private passwordWait: number | null = null
   private listReleased = Promise.resolve()
   private readReleased = Promise.resolve()
   private isDown = false
@@ -169,6 +172,18 @@ export class SimulatedApi {
     const { released, release } = createGate()
     this.roleAnswerReleased = released
     return release
+  }
+
+  /** As próximas trocas de papel demoram a chegar à API: até lá, nada muda, e a sessão ainda diz o papel antigo. */
+  holdRoleChanges(): () => void {
+    const { released, release } = createGate()
+    this.roleRequestReleased = released
+    return release
+  }
+
+  /** Muitas senhas erradas: a conta aberta precisa esperar para confirmar a senha. Nulo acaba com a espera. */
+  limitPasswordChecks(waitInSeconds: number | null) {
+    this.passwordWait = waitInSeconds
   }
 
   /** O servidor não responde só à próxima leitura de uma conta. */
@@ -464,8 +479,9 @@ export class SimulatedApi {
     if (account) await route.fulfill({ json: this.toAccountRole(account) })
   }
 
-  /** Como a API: confere a última mudança, e o papel, a não ser que seja o mesmo, muda com mais uma linha. */
+  /** Na ordem da API: a última mudança, a senha, o último administrador, e então o papel muda com mais uma linha. */
   private async receiveRoleChange(route: Route) {
+    await this.roleRequestReleased
     if (await this.isOutOfReach(route)) return
     const account = await this.findAccountToChange(route)
     if (!account) return
@@ -475,16 +491,57 @@ export class SimulatedApi {
     if (this.toAccountRole(account).lastRoleChange !== change.lastRoleChange) {
       return this.answerProblem(route, 409, 'O papel já mudou')
     }
-    if (account.role !== change.role) this.changeRoleElsewhere(account.id, change.role)
+    const refuse = this.findRoleRefusal(account, change)
+    if (refuse) {
+      await this.roleAnswerReleased
+      return refuse(route)
+    }
+    if (account.role !== change.role) this.changeOwnOrOtherRole(account, change.role)
     const json = this.toAccountRole(account)
     await this.roleAnswerReleased
     await route.fulfill({ json })
   }
 
-  /** Responde 401 sem conta aberta, e 404 sem o papel, para conta desconhecida e para a de administrador. */
+  private findRoleRefusal(account: ListedAccount, change: ChangeRoleRequest) {
+    if (account.role !== 'ADMINISTRATOR' && change.role !== 'ADMINISTRATOR') return undefined
+    if (!change.password) return this.refuseField('password', 'REQUIRED')
+    const { passwordWait } = this
+    if (passwordWait !== null) return (route: Route) => this.answerTooManyPasswords(route, passwordWait)
+    if (change.password !== this.findOpenPassword()) return this.refuseField('password', 'WRONG')
+    if (change.role !== 'ADMINISTRATOR' && this.isOnlyAdministrator(account)) {
+      return this.refuseField('role', 'LAST_ADMINISTRATOR')
+    }
+    return undefined
+  }
+
+  private refuseField(field: string, code: string) {
+    const problem: Problem = { status: 422, title: 'Confira os campos', detail: 'Corrija.', errors: [{ field, code }] }
+    return (route: Route) =>
+      route.fulfill({ status: 422, contentType: 'application/problem+json', body: JSON.stringify(problem) })
+  }
+
+  private answerTooManyPasswords(route: Route, waitInSeconds: number) {
+    const problem: Problem = { status: 429, title: 'Muitas tentativas', detail: 'Espere.', errors: [] }
+    const headers = { 'Retry-After': `${waitInSeconds}` }
+    return route.fulfill({ status: 429, headers, contentType: 'application/problem+json', body: JSON.stringify(problem) })
+  }
+
+  /** A senha da conta aberta, que o teste registrou com registerAccount. */
+  private findOpenPassword(): string | undefined {
+    return [...this.accounts.values()].find(({ session }) => session.accountId === this.session?.accountId)?.password
+  }
+
+  /** Quem muda o próprio papel já sai da Administração no pedido seguinte. */
+  private changeOwnOrOtherRole(account: ListedAccount, role: ListedAccount['role']) {
+    this.changeRoleElsewhere(account.id, role)
+    if (this.session?.accountId !== account.id) return
+    this.session = { ...this.session, administrator: role === 'ADMINISTRATOR', reviewer: role === 'REVIEWER' }
+  }
+
+  /** Responde 401 sem conta aberta, e 404 sem o papel e para conta desconhecida. */
   private async findAccountToChange(route: Route): Promise<ListedAccount | undefined> {
     const id = new URL(route.request().url()).pathname.split('/')[4]
-    const account = this.listedAccounts.find((listed) => listed.id === id && listed.role !== 'ADMINISTRATOR')
+    const account = this.listedAccounts.find((listed) => listed.id === id)
     if (this.session?.administrator && account) return account
     await (this.session
       ? this.answerProblem(route, 404, 'Not Found')
@@ -492,9 +549,14 @@ export class SimulatedApi {
     return undefined
   }
 
-  private toAccountRole({ id, name, email, role, emailConfirmed }: ListedAccount): AccountRole {
+  private toAccountRole(account: ListedAccount): AccountRole {
+    const { id, name, email, role, emailConfirmed } = account
     const lastRoleChange = this.roleChanges.get(id)?.at(-1) ?? null
-    return { id, name, email, role: role === 'REVIEWER' ? role : null, emailConfirmed, lastRoleChange }
+    return { id, name, email, role, emailConfirmed, lastRoleChange, onlyAdministrator: this.isOnlyAdministrator(account) }
+  }
+
+  private isOnlyAdministrator({ id, role }: ListedAccount): boolean {
+    return role === 'ADMINISTRATOR' && !this.listedAccounts.some((other) => other.id !== id && other.role === role)
   }
 
   private async receiveSignUp(route: Route) {
