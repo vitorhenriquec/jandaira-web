@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link } from 'react-router'
 import {
   ACCOUNT_LIST_RULES,
   ACCOUNT_ORDERS,
@@ -88,7 +88,7 @@ function AccountList({ checkRefusal }: { checkRefusal: CheckRefusal }) {
       {list.items.length > 0 && (
         <ul className="list" aria-busy={list.isLoading}>
           {list.items.map((account) => (
-            <AccountItem key={account.id} account={account} />
+            <AccountItem key={account.id} account={account} listAddress={list.addressAfterTyping} />
           ))}
         </ul>
       )}
@@ -198,9 +198,8 @@ function OrderField({ value: current, onChange }: ControlProps) {
   )
 }
 
-function AccountItem({ account }: { account: ListedAccount }) {
+function AccountItem({ account, listAddress }: { account: ListedAccount; listAddress: string }) {
   const { session } = useSession()
-  const { search } = useLocation()
   const isOwnAccount = session.status === 'open' && session.accountId === account.id
   return (
     <li>
@@ -212,7 +211,7 @@ function AccountItem({ account }: { account: ListedAccount }) {
       {account.role && <p className="role">{ROLE_NAMES[account.role]}</p>}
       {account.emailConfirmed && account.role !== 'ADMINISTRATOR' && (
         // Leva os parâmetros da lista, para voltar ao mesmo ponto.
-        <Link className="change-role-link" to={`/administracao/usuarios/${account.id}/papel${search}`}>
+        <Link className="change-role-link" to={`/administracao/usuarios/${account.id}/papel${listAddress}`}>
           Mudar papel<span className="visually-hidden"> de {account.name}</span>
         </Link>
       )}

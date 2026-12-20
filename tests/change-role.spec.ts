@@ -214,6 +214,62 @@ test.describe('E01-REQ-25: choosing', () => {
   })
 })
 
+/** Com o relógio parado, a pausa da digitação não acaba: a busca só pode vir do link. */
+async function stopClock(page: Page) {
+  await page.clock.install()
+  await page.clock.pauseAt(Date.now() + 60_000)
+}
+
+test.describe('E01-REQ-25: tapping "Mudar papel" before the typed search reaches the address', () => {
+  const typed = `${USERS}?busca=nunes&ordem=nome-za&itens=10`
+
+  test.beforeEach(async ({ page }) => {
+    const people = Array.from({ length: 12 }, (_, index) => account(`p${index}`, `Aluna ${index}`))
+    api.addListedAccounts(...people)
+    await page.goto(`${USERS}?ordem=nome-za&itens=10`)
+    const link = page.getByRole('link', { name: 'Mudar papel de Élisa Nunes' })
+    await expect(link).toBeVisible()
+    await stopClock(page)
+    await page.getByLabel('Procurar pelo nome ou e-mail').fill('  nunes ')
+    await link.click()
+    await expect(page).toHaveURL(`${ELISA}?busca=nunes&ordem=nome-za&itens=10`)
+  })
+
+  test('"Voltar para Usuários" brings the search', async ({ page }) => {
+    await back(page).click()
+
+    await expect(page).toHaveURL(typed)
+    await expect(page.getByLabel('Procurar pelo nome ou e-mail')).toHaveValue('nunes')
+    await expect(count(page)).toHaveText('1 conta')
+  })
+
+  test('saving brings the search', async ({ page }) => {
+    await reviewer(page).check()
+    await give(page).click()
+
+    await expect(page.getByText(GAVE)).toBeFocused()
+    await expect(page).toHaveURL(typed)
+    await expect(count(page)).toHaveText('1 conta')
+  })
+})
+
+test.describe('E01-REQ-25: from another page of the list', () => {
+  test('a typed search goes back to the first page, and spaces alone keep the page', async ({ page }) => {
+    api.addListedAccounts(...Array.from({ length: 45 }, (_, index) => account(`p${index}`, `Pessoa ${index + 10}`)))
+    await page.goto(`${USERS}?pagina=2`)
+    const link = page.getByRole('link', { name: 'Mudar papel de Pessoa 30' })
+    const address = `${USERS}/p20/papel`
+    await expect(link).toHaveAttribute('href', `${address}?pagina=2`)
+
+    await stopClock(page)
+    const search = page.getByLabel('Procurar pelo nome ou e-mail')
+    await search.fill(' ')
+    await expect(link).toHaveAttribute('href', `${address}?pagina=2`)
+    await search.fill('pessoa 30')
+    await expect(link).toHaveAttribute('href', `${address}?busca=pessoa+30`)
+  })
+})
+
 test.describe('E01-REQ-25: after saving', () => {
   test('goes back to the same search and page, with "Pronto" focused, and "Desfazer"', async ({ page }) => {
     const people = Array.from({ length: 45 }, (_, index) => account(`p${index}`, `Pessoa ${`${index}`.padStart(2, '0')}`))

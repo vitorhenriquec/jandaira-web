@@ -67,7 +67,11 @@ export function useListAddress(rules: ListRules) {
   )
   const correctPage = useCallback((page: number) => write({ page }, true), [write])
 
-  return { state, typed, type, change, goToPage, correctPage }
+  // Quem sai da lista antes de a pausa acabar volta a ela com o que digitou.
+  const search = normalizeSearch(typed)
+  const addressAfterTyping = writeListState(search === state.search ? state : { ...state, search, page: 1 }, rules)
+
+  return { state, typed, type, change, goToPage, correctPage, addressAfterTyping }
 }
 
 /** O campo muda a cada letra; o endereço, só depois da pausa, e sem criar uma entrada no histórico por letra. */
