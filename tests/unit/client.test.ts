@@ -20,6 +20,14 @@ describe('too many attempts (429)', () => {
     })
   })
 
+  it.each(['', 'fora do ar', 'null'])('keeps the wait when the body is "%s", without the limit', async (body) => {
+    await expect(answerWith({ 'Retry-After': '550' }, body)).rejects.toMatchObject({
+      reason: 'limited',
+      waitInSeconds: 550,
+      resetCode: { limit: undefined },
+    })
+  })
+
   it.each([undefined, '', '0', '-5', '1.5', 'Mon, 14 Dec 2026 12:00:00 GMT'])(
     'is a server failure when Retry-After is "%s"',
     async (value) => {

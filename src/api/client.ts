@@ -106,6 +106,7 @@ async function toFailure(response: Response): Promise<ApiFailure> {
 async function toLimitFailure(response: Response): Promise<ApiFailure> {
   const seconds = Number(response.headers.get('Retry-After'))
   if (!Number.isInteger(seconds) || seconds <= 0) return new ApiFailure('server')
-  const { limit } = (await response.json()) as Problem & Partial<TooManyResetCodesProblem>
-  return new ApiFailure('limited', [], seconds, 0, { limit })
+  // O corpo só diz qual limite barrou. Sem ele, ou ilegível, a espera do cabeçalho continua valendo.
+  const problem = (await response.json().catch(() => null)) as Partial<TooManyResetCodesProblem> | null
+  return new ApiFailure('limited', [], seconds, 0, { limit: problem?.limit })
 }
