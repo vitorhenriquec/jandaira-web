@@ -406,6 +406,29 @@ async function changeResetPassword(page: Page, api: SimulatedApi, password = 'Nu
   await page.getByRole('button', { name: 'Trocar a senha' }).click()
 }
 
+const TOO_MANY_CODES_IN_THE_NETWORK = 'Muitos códigos foram pedidos nesta rede. Espere 60 minutos e tente de novo.'
+
+/** Deixa passar os 15 minutos da permissão de trocar a senha. */
+async function letResetPermissionExpire(page: Page, api: SimulatedApi) {
+  await typeResetCode(page, api)
+  await expect(page.getByRole('heading', { name: 'Crie outra senha' })).toBeFocused()
+  api.expireResetPermission()
+  await page.getByLabel('Crie uma senha').fill('Nuvem#82kt')
+  await page.getByLabel('Escreva a senha de novo').fill('Nuvem#82kt')
+  await page.getByRole('button', { name: 'Trocar a senha' }).click()
+  await expect(page.getByText('Passaram 15 minutos', { exact: false })).toBeFocused()
+}
+
+/** Envia o mesmo código errado, sem digitar de novo, até a tela mostrar o texto. */
+async function repeatWrongCode(page: Page, api: SimulatedApi, lastMessage: string) {
+  await typeResetCode(page, api, '111111')
+  for (const message of ['mais 4 vezes', 'mais 3 vezes', 'mais 2 vezes', 'mais 1 vez', 'Toque em "Enviar outro código"']) {
+    await expect(page.getByText(message, { exact: false })).toBeVisible()
+    if (message === lastMessage) return
+    await page.getByRole('button', { name: 'Continuar' }).click()
+  }
+}
+
 const forgotPasswordStates: PageUnderTest[] = (
   [
     { name: 'the e-mail' },
@@ -428,7 +451,37 @@ const forgotPasswordStates: PageUnderTest[] = (
       name: 'a wrong code',
       prepare: async (page, api) => {
         await typeResetCode(page, api, '111111')
-        await expect(page.getByText('Código inválido.', { exact: true })).toBeVisible()
+        await expect(page.getByText('Código inválido. Você pode tentar mais 4 vezes.', { exact: true })).toBeVisible()
+      },
+    },
+    { name: 'the last attempt', prepare: (page, api) => repeatWrongCode(page, api, 'mais 1 vez') },
+    { name: 'the fifth error', prepare: (page, api) => repeatWrongCode(page, api, 'Toque em "Enviar outro código"') },
+    {
+      name: 'too many requests, with the e-mail',
+      prepare: async (page, api) => {
+        api.limitResetCodeRequests('NETWORK', 3600)
+        await page.getByLabel('Seu e-mail').fill('ana@exemplo.com')
+        await page.getByRole('button', { name: 'Enviar o código' }).click()
+        await expect(page.getByRole('alert')).toHaveText(TOO_MANY_CODES_IN_THE_NETWORK)
+      },
+    },
+    {
+      name: 'another code asked in less than a minute, after a wrong one',
+      prepare: async (page, api) => {
+        await typeResetCode(page, api, '111111')
+        await expect(page.getByText('mais 4 vezes', { exact: false })).toBeVisible()
+        api.limitResetCodeRequests('MINUTE', 40)
+        await page.getByRole('button', { name: 'Enviar outro código' }).click()
+        await expect(page.getByText('Espere 1 minuto para pedir outro código.', { exact: false })).toBeVisible()
+      },
+    },
+    {
+      name: 'too many codes, after the fifth error',
+      prepare: async (page, api) => {
+        await repeatWrongCode(page, api, 'Toque em "Enviar outro código"')
+        api.limitResetCodeRequests('EMAIL', 5 * 3600)
+        await page.getByRole('button', { name: 'Enviar outro código' }).click()
+        await expect(page.getByText('Você já pediu muitos códigos. Espere 5 horas', { exact: false })).toBeVisible()
       },
     },
     {
@@ -482,14 +535,15 @@ const forgotPasswordStates: PageUnderTest[] = (
     },
     {
       name: 'the permission expired',
+      prepare: letResetPermissionExpire,
+    },
+    {
+      name: 'the permission expired, and too many requests',
       prepare: async (page, api) => {
-        await typeResetCode(page, api)
-        await expect(page.getByRole('heading', { name: 'Crie outra senha' })).toBeFocused()
-        api.expireResetPermission()
-        await page.getByLabel('Crie uma senha').fill('Nuvem#82kt')
-        await page.getByLabel('Escreva a senha de novo').fill('Nuvem#82kt')
-        await page.getByRole('button', { name: 'Trocar a senha' }).click()
-        await expect(page.getByText('Passaram 15 minutos', { exact: false })).toBeFocused()
+        await letResetPermissionExpire(page, api)
+        api.limitResetCodeRequests('NETWORK', 3600)
+        await page.getByRole('button', { name: 'Enviar outro código' }).click()
+        await expect(page.getByRole('alert')).toHaveText(TOO_MANY_CODES_IN_THE_NETWORK)
       },
     },
     {

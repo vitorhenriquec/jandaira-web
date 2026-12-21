@@ -64,7 +64,8 @@ export function requestConfirmationEmail(): Promise<void> {
 
 /**
  * Pede o código de troca de senha. A resposta é a mesma com ou sem conta para o e-mail, que vai só no corpo. Falha com
- * 'refused' 422 se o e-mail está fora da regra.
+ * 'refused' 422 se o e-mail está fora da regra, e com 'limited' depois de pedidos demais, com a espera e o limite que
+ * barrou. O pedido recusado não conta, e o código atual continua como estava.
  */
 export async function requestPasswordResetCode(email: string): Promise<void> {
   await send('/api/v1/password-reset/requests', { email })
@@ -72,8 +73,8 @@ export async function requestPasswordResetCode(email: string): Promise<void> {
 
 /**
  * Confere o código. Se ele vale, a API grava num cookie próprio, que o site não lê, a permissão de trocar a senha por
- * 15 minutos, sem abrir a conta. Falha com 'refused' 422 se o código não confere e 'gone' se ele venceu, já foi usado
- * ou foi trocado por um mais novo.
+ * 15 minutos, sem abrir a conta. Falha com 'refused' 422 se o código não confere, com as tentativas que restam, e com
+ * 'gone' se ele venceu, já foi usado, foi trocado por um mais novo ou chegou a 5 erros, ou se ninguém pediu código.
  */
 export async function checkPasswordResetCode(check: PasswordResetCodeCheck): Promise<void> {
   await send('/api/v1/password-reset/code', check)

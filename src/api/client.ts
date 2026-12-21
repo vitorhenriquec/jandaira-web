@@ -1,7 +1,10 @@
 import type { components } from './schema'
 
 export type FieldError = components['schemas']['FieldError']
+export type ResetCodeLimit = components['schemas']['ResetCodeLimit']
 type Problem = components['schemas']['Problem']
+type WrongResetCodeProblem = components['schemas']['WrongResetCodeProblem']
+type TooManyResetCodesProblem = components['schemas']['TooManyResetCodesProblem']
 
 // O cálculo do resumo da senha e uma internet lenta cabem com folga neste tempo.
 const TIMEOUT_IN_MS = 20_000
@@ -17,6 +20,14 @@ const GONE = 410
 // O que foi pedido não existe para esta conta, como uma tela do administrador para quem não tem o papel.
 const NOT_FOUND = 404
 
+/** O que só "Esqueci a senha" recebe junto com a recusa. */
+interface ResetCodeRefusal {
+  /** Só no código errado: quantas tentativas restam. */
+  remainingAttempts?: number
+  /** Só no pedido de código recusado por excesso: qual limite barrou. */
+  limit?: ResetCodeLimit
+}
+
 /** Por que um pedido à API não deu certo: cada motivo tem a sua mensagem na tela. */
 export class ApiFailure extends Error {
   constructor(
@@ -26,6 +37,7 @@ export class ApiFailure extends Error {
     readonly waitInSeconds = 0,
     /** Só em 'refused': o código da recusa, para a tela que precisa separar 401 de 409. */
     readonly status = 0,
+    readonly resetCode: ResetCodeRefusal = {},
   ) {
     super(`A API não atendeu ao pedido: ${reason}`)
   }
@@ -86,13 +98,14 @@ async function toFailure(response: Response): Promise<ApiFailure> {
   if (response.status === GONE) return new ApiFailure('gone')
   if (response.status === NOT_FOUND) return new ApiFailure('not-found')
   if (!REFUSAL_STATUSES.includes(response.status)) return new ApiFailure('server')
-  const problem = (await response.json()) as Problem
-  return new ApiFailure('refused', problem.errors, 0, response.status)
+  const { errors, remainingAttempts } = (await response.json()) as Problem & Partial<WrongResetCodeProblem>
+  return new ApiFailure('refused', errors, 0, response.status, { remainingAttempts })
 }
 
 /** Sem saber quanto falta, a tela não tem o que dizer sobre a espera: vale como falha do servidor. */
-function toLimitFailure(response: Response): ApiFailure {
+async function toLimitFailure(response: Response): Promise<ApiFailure> {
   const seconds = Number(response.headers.get('Retry-After'))
   if (!Number.isInteger(seconds) || seconds <= 0) return new ApiFailure('server')
-  return new ApiFailure('limited', [], seconds)
+  const { limit } = (await response.json()) as Problem & Partial<TooManyResetCodesProblem>
+  return new ApiFailure('limited', [], seconds, 0, { limit })
 }

@@ -283,6 +283,8 @@ export interface components {
             errors: components["schemas"]["FieldError"][];
         };
         /** @enum {string} */
+        ResetCodeLimit: "MINUTE" | "EMAIL" | "NETWORK";
+        /** @enum {string} */
         Role: "REVIEWER" | "ADMINISTRATOR";
         Session: {
             /** @description Diz se a conta é a mesma, porque duas pessoas podem ter o mesmo nome. */
@@ -304,8 +306,33 @@ export interface components {
             /** @description A regra da senha não é conferida aqui. */
             password: string;
         };
+        TooManyResetCodesProblem: {
+            /** Format: int32 */
+            status: number;
+            title: string;
+            /** @description O que fazer, em palavras. */
+            detail: string;
+            /** @description Vazio quando o erro não é de um campo. */
+            errors: components["schemas"]["FieldError"][];
+            /** @description O limite que barrou: 1 por minuto (MINUTE) ou 5 por hora e 10 por dia (EMAIL), para o mesmo e-mail; ou 60 por hora na mesma rede (NETWORK). */
+            limit: components["schemas"]["ResetCodeLimit"];
+        };
         /** Format: uuid */
         UUID: string;
+        WrongResetCodeProblem: {
+            /** Format: int32 */
+            status: number;
+            title: string;
+            /** @description O que fazer, em palavras. */
+            detail: string;
+            /** @description Vazio quando o erro não é de um campo. */
+            errors: components["schemas"]["FieldError"][];
+            /**
+             * Format: int32
+             * @description Quantas tentativas restam para o mesmo código, de 4 a 1.
+             */
+            remainingAttempts: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -756,7 +783,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description O corpo do pedido não está no formato esperado. */
+            /** @description O corpo não está no formato esperado, ou o código não tem 6 caracteres. Não conta como erro. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -774,7 +801,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description O código venceu, já trocou uma senha ou foi trocado por um mais novo. Peça outro. */
+            /** @description O código venceu, já trocou uma senha, foi trocado por um mais novo ou chegou a 5 erros. É também a resposta ao quinto código errado e aos seguintes, e ao e-mail sem nenhum pedido. Peça outro. */
             410: {
                 headers: {
                     [name: string]: unknown;
@@ -783,13 +810,13 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description O código não confere. É também a resposta para qualquer código de um e-mail sem conta. */
+            /** @description O código não confere, com ou sem conta para o e-mail. `remainingAttempts` diz quantas tentativas restam. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": components["schemas"]["WrongResetCodeProblem"];
                 };
             };
         };
@@ -903,6 +930,17 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Pedidos demais, com ou sem conta: para o e-mail, 1 por minuto, 5 por hora e 10 por dia; para a rede, 60 por hora. `limit` diz qual barrou, o de espera maior. O pedido recusado não conta, e o código atual continua como estava. */
+            429: {
+                headers: {
+                    /** @description Quantos segundos faltam para poder pedir de novo. */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["TooManyResetCodesProblem"];
                 };
             };
         };

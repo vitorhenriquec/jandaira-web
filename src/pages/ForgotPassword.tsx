@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router'
 import { checkEmail, emailMessages, MAXIMUM_EMAIL_LENGTH } from '../accounts/emailCheck'
 import { findPasswordProblems } from '../accounts/passwordRule'
 import { checkCode, describeCodeCheck } from '../accounts/resetCode'
+import { describeCodeRequestFailure, describeWrongCode } from '../accounts/resetCodeFailure'
 import { describeSendingFailure } from '../accounts/sendingFailure'
 import { useSession } from '../accounts/SessionProvider'
 import {
@@ -133,7 +134,7 @@ function EmailStep({ title, email, onEmailChange, onCodeAsked }: EmailStepProps)
     if (!(failed instanceof ApiFailure)) throw failed
     const message = describeProblems({ ...noProblems, email: readRefusal(failed.fieldErrors).email }, false).email
     if (failed.reason === 'refused' && message) return showErrorAndFocus(form, 'email', () => setError(message))
-    setFailure(describeSendingFailure(failed))
+    setFailure(describeCodeRequestFailure(failed))
   }
 
   async function submit(event: FormEvent) {
@@ -261,10 +262,13 @@ function useCodeCheck(email: string, onChecked: () => void) {
 
   function showFailure(failed: unknown) {
     if (!(failed instanceof ApiFailure)) throw failed
-    // Até a história 1.25, sem dizer quantas tentativas restam.
-    if (failed.reason === 'refused') return showError('Código inválido.')
+    if (failed.reason === 'refused') return showError(describeWrongCode(failed))
     if (failed.reason !== 'gone') return setFailure(describeSendingFailure(failed))
-    flushSync(() => setIsGone(true))
+    flushSync(() => {
+      setIsGone(true)
+      // O erro anterior ainda diria quantas tentativas restam, e não resta nenhuma.
+      setError(undefined)
+    })
     goneMessage.current?.focus()
   }
 
@@ -348,7 +352,7 @@ function useAnotherCode(email: string, isAlreadySent: boolean, onSent: () => voi
         onSent()
       } catch (failed) {
         if (!(failed instanceof ApiFailure)) throw failed
-        setFailure(describeSendingFailure(failed))
+        setFailure(describeCodeRequestFailure(failed))
       }
     })
   }
