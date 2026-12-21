@@ -23,7 +23,7 @@ O modo `dev` não alcança a API, então criar conta e entrar ali sempre falham;
 
 Os testes não usam os serviços da infra, só a rede dela. Se você baixou apenas este repositório, crie a rede antes com `docker network create jandaira_interna`. Para usar `jandaira-infra` depois, rode `docker compose down` e apague a rede com `docker network rm jandaira_interna`, porque a infra cria a própria.
 
-Cada proposta para `develop` ou `main` roda os mesmos testes no GitHub.
+Cada proposta para `develop` ou `main` roda os mesmos testes no GitHub, com os do navegador divididos em três partes ao mesmo tempo.
 
 A imagem dos testes ocupa cerca de 3,6 GB, porque traz os navegadores.
 
