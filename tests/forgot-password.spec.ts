@@ -200,6 +200,40 @@ test.describe('E01-REQ-37 and E01-REQ-38: the code', () => {
     expect(bodiesTo('/api/v1/password-reset/requests')).toHaveLength(2)
   })
 
+  test('the two buttons of the notice fill its width together, and every message comes after them', async ({ page }) => {
+    const boxOf = async (target: Locator) => {
+      const box = await target.boundingBox()
+      if (!box) throw new Error('O aviso e os botões precisam estar na tela')
+      // Na página, e não na janela: um toque pode rolar a tela.
+      const y = box.y + (await page.evaluate(() => window.scrollY))
+      return { x: box.x, y, right: box.x + box.width, bottom: y + box.height }
+    }
+    const otherEmailButton = page.getByRole('button', { name: 'Usar outro e-mail' })
+    const readTops = async () => [
+      Math.round((await boxOf(anotherCodeButton(page))).y),
+      Math.round((await boxOf(otherEmailButton)).y),
+    ]
+    await askCode(page)
+    const text = await boxOf(page.locator('.notice > p').first())
+    const another = await boxOf(anotherCodeButton(page))
+    const otherEmail = await boxOf(otherEmailButton)
+    const tops = await readTops()
+    expect(another.x).toBeCloseTo(text.x, 0)
+    expect(otherEmail.right).toBeCloseTo(text.right, 0)
+    const gap = otherEmail.y > another.y ? otherEmail.y - another.bottom : otherEmail.x - another.right
+    expect(gap).toBeCloseTo(8, 0)
+
+    await anotherCodeButton(page).click()
+    const sent = page.getByRole('status').filter({ hasText: 'Código novo enviado. Só o mais novo vale.' })
+    expect((await boxOf(sent)).y).toBeGreaterThanOrEqual(otherEmail.bottom)
+    expect(await readTops()).toEqual(tops)
+
+    api.limitResetCodeRequests('MINUTE', 40)
+    await anotherCodeButton(page).click()
+    expect((await boxOf(page.getByText(WAIT_A_MINUTE))).y).toBeGreaterThanOrEqual(otherEmail.bottom)
+    expect(await readTops()).toEqual(tops)
+  })
+
   test('"Usar outro e-mail" goes back with the e-mail written', async ({ page }) => {
     await askCode(page)
     await page.getByRole('button', { name: 'Usar outro e-mail' }).click()

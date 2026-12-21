@@ -314,8 +314,7 @@ function MessageNotArrived({ email, isNewCodeSent, onNewCodeSent, onOtherEmail }
         <strong>A mensagem não chegou?</strong> Olhe a caixa de spam. Confira também se o e-mail acima é o da sua
         conta.
       </p>
-      <div className="notice-actions">
-        <div role="alert">{failure && <p className="error-text">{failure}</p>}</div>
+      <div className="notice-buttons">
         <button
           type="button"
           className="button button-secondary"
@@ -324,14 +323,16 @@ function MessageNotArrived({ email, isNewCodeSent, onNewCodeSent, onOtherEmail }
         >
           Enviar outro código
         </button>
-        {/* O foco fica no botão: o leitor de tela anuncia o resultado por esta área, que existe desde o início. */}
-        <p role="status" className="form-status">
-          {isSent && NEW_CODE_SENT}
-        </p>
         <button type="button" className="button button-secondary" onClick={onOtherEmail}>
           Usar outro e-mail
         </button>
       </div>
+      {/* As mensagens vêm depois dos botões, que assim não mudam de lugar. O foco fica no botão: o leitor de tela
+          anuncia o resultado por estas áreas, que existem desde o início. */}
+      <div role="alert">{failure && <p className="error-text">{failure}</p>}</div>
+      <p role="status" className="form-status">
+        {isSent && NEW_CODE_SENT}
+      </p>
     </div>
   )
 }
