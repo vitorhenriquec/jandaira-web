@@ -365,6 +365,27 @@ a {
   font-weight: 700;
 }
 
+/* Botões de um aviso que, juntos, ocupam a largura toda: lado a lado se couberem, ou um abaixo do outro. */
+.notice-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.notice-buttons .button {
+  flex: 1 1 auto;
+}
+
+.notice-buttons ~ .form-status {
+  margin-top: var(--space-1);
+}
+
+/* No fim do aviso, a área vazia não ocupa espaço. */
+.notice-buttons ~ .form-status:empty {
+  min-height: 0;
+  margin-top: 0;
+}
+
 .password-rules {
   margin-top: 0.75rem;
   padding: 0.75rem var(--space-2);

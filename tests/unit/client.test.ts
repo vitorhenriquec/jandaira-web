@@ -4,13 +4,28 @@ import { ApiFailure, request } from '../../src/api/client'
 describe('too many attempts (429)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  function answerWith(headers: Record<string, string>) {
-    vi.stubGlobal('fetch', async () => new Response('{}', { status: 429, headers }))
+  function answerWith(headers: Record<string, string>, body = '{}') {
+    vi.stubGlobal('fetch', async () => new Response(body, { status: 429, headers }))
     return request('/api/v1/session')
   }
 
   it('tells how many seconds are left', async () => {
     await expect(answerWith({ 'Retry-After': '550' })).rejects.toMatchObject({ reason: 'limited', waitInSeconds: 550 })
+  })
+
+  it('tells which limit of the reset code refused the request', async () => {
+    await expect(answerWith({ 'Retry-After': '40' }, '{"limit":"MINUTE"}')).rejects.toMatchObject({
+      reason: 'limited',
+      resetCode: { limit: 'MINUTE' },
+    })
+  })
+
+  it.each(['', 'fora do ar', 'null'])('keeps the wait when the body is "%s", without the limit', async (body) => {
+    await expect(answerWith({ 'Retry-After': '550' }, body)).rejects.toMatchObject({
+      reason: 'limited',
+      waitInSeconds: 550,
+      resetCode: { limit: undefined },
+    })
   })
 
   it.each([undefined, '', '0', '-5', '1.5', 'Mon, 14 Dec 2026 12:00:00 GMT'])(
@@ -44,6 +59,19 @@ describe('a refusal (401, 409, 422)', () => {
     const problem = { status, title: 'Recusado', detail: 'Não.', errors: [] }
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify(problem), { status }))
     await expect(request('/api/v1/email-confirmation/requests')).rejects.toMatchObject({ reason: 'refused', status })
+  })
+})
+
+describe('a wrong reset code (422)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('tells how many attempts are left', async () => {
+    const problem = { status: 422, title: 'Código inválido', detail: 'Confira.', errors: [], remainingAttempts: 3 }
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(problem), { status: 422 }))
+    await expect(request('/api/v1/password-reset/code')).rejects.toMatchObject({
+      reason: 'refused',
+      resetCode: { remainingAttempts: 3 },
+    })
   })
 })
 

@@ -8,13 +8,34 @@ permissions:
   contents: read
 
 jobs:
-  tests:
+  parts:
+    name: tests (${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # A suíte não cabe mais em uma execução só: cada parte roda um terço dos testes no navegador.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
       # A rede é de jandaira-infra, que a CI não baixa. Aqui ela fica vazia.
       - run: docker network create jandaira_interna
-      - run: docker compose run --rm --build tests
+      # Os tipos e os testes de unidade levam segundos e rodam nas três partes.
+      - run: >-
+          docker compose run --rm --build tests
+          sh -c "npm ci --ignore-scripts && npx tsc --noEmit && npm test -- --shard=${{ matrix.part }}/3"
+
+  # A regra do GitHub para develop exige um teste com este nome exato. Sem always(), uma parte
+  # que falha faria este ser pulado, e o GitHub aceita um teste pulado como se tivesse passado.
+  tests:
+    needs: parts
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.parts.result }}

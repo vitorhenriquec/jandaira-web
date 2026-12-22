@@ -23,7 +23,7 @@ O modo `dev` não alcança a API, então criar conta e entrar ali sempre falham;
 
 Os testes não usam os serviços da infra, só a rede dela. Se você baixou apenas este repositório, crie a rede antes com `docker network create jandaira_interna`. Para usar `jandaira-infra` depois, rode `docker compose down` e apague a rede com `docker network rm jandaira_interna`, porque a infra cria a própria.
 
-Cada proposta para `develop` ou `main` roda os mesmos testes no GitHub.
+Cada proposta para `develop` ou `main` roda os mesmos testes no GitHub, com os do navegador divididos em três partes ao mesmo tempo.
 
 A imagem dos testes ocupa cerca de 3,6 GB, porque traz os navegadores.
 
@@ -39,15 +39,21 @@ JANDAIRA_ENDERECO=":80, https://jandaira.localhost"
 
 Depois, abra `https://jandaira.localhost:8443`. O navegador avisa que não conhece o certificado, porque ele foi criado na sua máquina. `http://localhost:8080` continua funcionando.
 
-A `journey` precisa desse endereço, da infra em modo de desenvolvimento (`./scripts/iniciar.sh dev`, com o Mailpit) e da API e do worker de `../jandaira-back` ligados. Ela lê o link de confirmação no Mailpit. Uma das jornadas pede a mensagem de novo e, para isso, espera 1 minuto: a mensagem do cadastro conta no limite de 1 pedido por minuto. Ela deixa contas no banco local. Para apagar só essas contas, rode em `../jandaira-infra`:
+A `journey` precisa desse endereço, da infra em modo de desenvolvimento (`./scripts/iniciar.sh dev`, com o Mailpit) e da API e do worker de `../jandaira-back` ligados. Ela lê o link de confirmação no Mailpit. Uma das jornadas pede a mensagem de confirmação de novo e, para isso, espera 1 minuto: a mensagem do cadastro conta no limite de 1 pedido por minuto. Ela deixa contas no banco local. Para apagar só essas contas, rode em `../jandaira-infra`:
 
 ```sh
 docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.role_history WHERE account_id IN (SELECT id FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid') OR changed_by IN (SELECT id FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid'); DELETE FROM accounts.accounts WHERE email LIKE 'jornada-%@jandaira.invalid'"
 ```
 
-O histórico de papéis só se apaga assim, com o usuário `postgres`: o usuário da API não pode. Saem as mudanças das contas da jornada e as feitas pelo administrador dela, com as marcas de aviso enviado. Os pedidos de código de troca de senha dessas contas vão junto com elas.
+O histórico de papéis só se apaga assim, com o usuário `postgres`: o usuário da API não pode. Saem as mudanças das contas da jornada e as feitas pelo administrador dela, com as marcas de aviso enviado. Os pedidos de código de troca de senha dessas contas vão junto com elas; os de e-mails sem conta ficam.
 
-A jornada de "Esqueci a senha" lê o código na mensagem "Código para trocar sua senha", no Mailpit, e troca a senha de uma conta criada por ela. Enquanto os limites de erros e de pedidos não existem (história 1.25), essa tela fica só em `develop`.
+A jornada de "Esqueci a senha" lê o código na mensagem "Código para trocar sua senha", no Mailpit, e troca a senha de uma conta criada por ela. Ela espera 1 minuto entre dois pedidos de código, por causa do limite. Outra jornada erra o código 5 vezes, com e sem conta: a tela conta as tentativas que a API diz em `remainingAttempts`, e o código deixa de valer.
+
+A API também limita os pedidos de código: por e-mail, 1 por minuto, 5 por hora e 10 por dia; por rede, 60 por hora. A resposta diz em `limit` qual limite barrou, e cada um tem o seu texto em `src/accounts/resetCodeFailure.ts`. Se a sua rede foi barrada, apague as contagens, que são os próprios pedidos; os códigos já enviados deixam de valer:
+
+```sh
+docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.password_reset_requests"
+```
 
 A jornada da Administração entra com uma conta administradora. `./scripts/preparar-administrador.sh` a cria pelo site, confirma o e-mail pelo Mailpit e dá o papel com o comando de `../jandaira-back`, como no servidor, e escreve só o e-mail. Com ela, a jornada dá o papel de Revisor a uma conta criada na hora, lê o aviso no Mailpit e desfaz. Depois, com a senha, dá o de Administrador a outra conta, lê o aviso e o tira. O comando roda na sua máquina, e não na `journey`, para o container dos testes não controlar o Docker. Sem `JANDAIRA_ADMINISTRADOR`, só essa jornada falha.
 

@@ -1,10 +1,11 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 import { SimulatedApi } from './support/simulatedApi'
 
 const PASSWORD = 'Bola#73fim'
 const NEW_PASSWORD = 'Nuvem#82kt'
 const CODE = '482913'
 const GONE_TEXT = 'Código inválido. Toque em "Enviar outro código" e use o número da mensagem mais nova.'
+const WAIT_A_MINUTE = 'Espere 1 minuto para pedir outro código. O primeiro pode estar a caminho.'
 const OFFLINE =
   'Sem internet, não dá para continuar. O que você escreveu está aqui. Tente de novo quando a internet voltar.'
 const SERVER =
@@ -51,6 +52,12 @@ async function typeRightCode(page: Page) {
   await codeField(page).fill(CODE)
   await continueButton(page).click()
   await expect(title(page)).toHaveText('Crie outra senha')
+}
+
+/** Escreve o código e toca em "Continuar". */
+async function sendCode(page: Page, code: string) {
+  await codeField(page).fill(code)
+  await continueButton(page).click()
 }
 
 async function fillNewPassword(page: Page, password = NEW_PASSWORD) {
@@ -154,10 +161,10 @@ test.describe('E01-REQ-37 and E01-REQ-38: the code', () => {
     await askCode(page)
     await codeField(page).fill('111111')
     await continueButton(page).click()
-    await expect(page.getByText('Código inválido.', { exact: true })).toBeVisible()
+    await expect(page.getByText('Código inválido. Você pode tentar mais 4 vezes.', { exact: true })).toBeVisible()
     await expect(codeField(page)).toBeFocused()
     await expect(codeField(page)).toHaveValue('111111')
-    await expect(page.getByRole('main')).not.toContainText(/tentar mais|vezes/)
+    await expect(codeField(page)).toHaveAttribute('aria-invalid', 'true')
   })
 
   test('a code that is no longer valid takes the focus to the message', async ({ page }) => {
@@ -193,6 +200,40 @@ test.describe('E01-REQ-37 and E01-REQ-38: the code', () => {
     expect(bodiesTo('/api/v1/password-reset/requests')).toHaveLength(2)
   })
 
+  test('the two buttons of the notice fill its width together, and every message comes after them', async ({ page }) => {
+    const boxOf = async (target: Locator) => {
+      const box = await target.boundingBox()
+      if (!box) throw new Error('O aviso e os botões precisam estar na tela')
+      // Na página, e não na janela: um toque pode rolar a tela.
+      const y = box.y + (await page.evaluate(() => window.scrollY))
+      return { x: box.x, y, right: box.x + box.width, bottom: y + box.height }
+    }
+    const otherEmailButton = page.getByRole('button', { name: 'Usar outro e-mail' })
+    const readTops = async () => [
+      Math.round((await boxOf(anotherCodeButton(page))).y),
+      Math.round((await boxOf(otherEmailButton)).y),
+    ]
+    await askCode(page)
+    const text = await boxOf(page.locator('.notice > p').first())
+    const another = await boxOf(anotherCodeButton(page))
+    const otherEmail = await boxOf(otherEmailButton)
+    const tops = await readTops()
+    expect(another.x).toBeCloseTo(text.x, 0)
+    expect(otherEmail.right).toBeCloseTo(text.right, 0)
+    const gap = otherEmail.y > another.y ? otherEmail.y - another.bottom : otherEmail.x - another.right
+    expect(gap).toBeCloseTo(8, 0)
+
+    await anotherCodeButton(page).click()
+    const sent = page.getByRole('status').filter({ hasText: 'Código novo enviado. Só o mais novo vale.' })
+    expect((await boxOf(sent)).y).toBeGreaterThanOrEqual(otherEmail.bottom)
+    expect(await readTops()).toEqual(tops)
+
+    api.limitResetCodeRequests('MINUTE', 40)
+    await anotherCodeButton(page).click()
+    expect((await boxOf(page.getByText(WAIT_A_MINUTE))).y).toBeGreaterThanOrEqual(otherEmail.bottom)
+    expect(await readTops()).toEqual(tops)
+  })
+
   test('"Usar outro e-mail" goes back with the e-mail written', async ({ page }) => {
     await askCode(page)
     await page.getByRole('button', { name: 'Usar outro e-mail' }).click()
@@ -216,6 +257,136 @@ test.describe('E01-REQ-37 and E01-REQ-38: the code', () => {
     await continueButton(page).click()
     await expect(title(page)).toHaveText('Crie outra senha')
   })
+})
+
+test.describe('E01-REQ-40: five wrong codes', () => {
+  for (const email of ['ana@exemplo.com', 'ninguem@exemplo.com']) {
+    test(`the same wrong code sent 5 times without typing counts down and then takes the focus to the message (${email})`, async ({
+      page,
+    }) => {
+      await askCode(page, email)
+      await codeField(page).fill('111111')
+      for (const left of ['4 vezes', '3 vezes', '2 vezes', '1 vez']) {
+        await continueButton(page).click()
+        const message = `Código inválido. Você pode tentar mais ${left}.`
+        await expect(page.getByText(message, { exact: true })).toHaveCount(1)
+        await expect(codeField(page)).toBeFocused()
+        await expect(codeField(page)).toHaveAccessibleDescription(new RegExp(message.replace(/\./g, '\\.')))
+      }
+
+      await continueButton(page).click()
+
+      await expect(page.getByText(GONE_TEXT)).toBeFocused()
+      await expect(page.getByRole('main')).not.toContainText('tentar mais')
+      await expect(codeField(page)).not.toHaveAttribute('aria-invalid', 'true')
+      await expect(codeField(page)).toHaveValue('111111')
+      await expect(anotherCodeButton(page)).toBeVisible()
+      expect(bodiesTo('/api/v1/password-reset/code')).toHaveLength(5)
+    })
+  }
+
+  test('the right code after the fifth error is refused, and another code starts the count again', async ({ page }) => {
+    await askCode(page)
+    for (let time = 0; time < 5; time++) {
+      await sendCode(page, '111111')
+      await expect.poll(() => bodiesTo('/api/v1/password-reset/code').length).toBe(time + 1)
+      await expect(continueButton(page)).not.toHaveAttribute('aria-disabled', 'true')
+    }
+    await sendCode(page, CODE)
+    await expect(page.getByText(GONE_TEXT)).toBeFocused()
+
+    await anotherCodeButton(page).click()
+    await expect(page.getByRole('status')).toHaveText('Código novo enviado. Só o mais novo vale.')
+    await expect(page.getByText(GONE_TEXT)).toHaveCount(0)
+    api.addResetCode('ana@exemplo.com', '555555')
+    await sendCode(page, '111111')
+    await expect(page.getByText('Código inválido. Você pode tentar mais 4 vezes.', { exact: true })).toBeVisible()
+    await sendCode(page, '555555')
+    await expect(title(page)).toHaveText('Crie outra senha')
+  })
+
+  test('an empty, incomplete or long code spends no attempt', async ({ page }) => {
+    await askCode(page)
+    for (const typed of ['', '4829', '4829131']) await sendCode(page, typed)
+    await sendCode(page, '111111')
+    await expect(page.getByText('Código inválido. Você pode tentar mais 4 vezes.', { exact: true })).toBeVisible()
+    expect(bodiesTo('/api/v1/password-reset/code')).toHaveLength(1)
+  })
+
+  test('E01-REQ-41: "Já tenho um código" for an e-mail without any request has nothing to try', async ({ page }) => {
+    await openFromSignIn(page, 'ninguem@exemplo.com')
+    await page.getByRole('button', { name: 'Já tenho um código' }).click()
+    await sendCode(page, CODE)
+    await expect(page.getByText(GONE_TEXT)).toBeFocused()
+    await expect(anotherCodeButton(page)).toBeVisible()
+  })
+})
+
+test.describe('E01-REQ-42: too many requests', () => {
+  /** O leitor de tela anuncia o aviso uma vez, e o foco fica no botão, que continua ativo. */
+  async function expectWait(page: Page, button: Locator, message: string) {
+    await expect(page.getByRole('alert').filter({ hasText: message })).toHaveCount(1)
+    await expect(page.getByText(message, { exact: true })).toHaveCount(1)
+    await expect(button).toBeFocused()
+    await expect(button).toBeEnabled()
+    await expect(page.getByRole('main')).not.toContainText('Código novo enviado')
+  }
+
+  const limits = [
+    ['MINUTE', 40, WAIT_A_MINUTE],
+    ['EMAIL', 41 * 60 + 10, 'Você já pediu muitos códigos. Espere 42 minutos e tente de novo.'],
+    ['EMAIL', 4 * 3600 + 5 * 60, 'Você já pediu muitos códigos. Espere 5 horas e tente de novo.'],
+    ['NETWORK', 3600, 'Muitos códigos foram pedidos nesta rede. Espere 60 minutos e tente de novo.'],
+  ] as const
+
+  for (const [limit, seconds, message] of limits) {
+    test(`in "Esqueci a senha": "${message}"`, async ({ page }) => {
+      api.limitResetCodeRequests(limit, seconds)
+      await openFromSignIn(page)
+      await sendCodeButton(page).focus()
+      await page.keyboard.press('Enter')
+      await expectWait(page, sendCodeButton(page), message)
+      await expect(title(page)).toHaveText('Esqueci a senha')
+      await expect(emailField(page)).toHaveValue('ana@exemplo.com')
+
+      api.liftResetCodeLimit()
+      await page.keyboard.press('Enter')
+      await expect(title(page)).toHaveText('Digite o código')
+    })
+
+    test(`in "Digite o código": "${message}"`, async ({ page }) => {
+      await askCode(page)
+      await sendCode(page, '111111')
+      const wrongCode = page.getByText('Código inválido. Você pode tentar mais 4 vezes.', { exact: true })
+      await expect(wrongCode).toBeVisible()
+      api.limitResetCodeRequests(limit, seconds)
+      await anotherCodeButton(page).focus()
+      await page.keyboard.press('Enter')
+      await expectWait(page, anotherCodeButton(page), message)
+      await expect(codeField(page)).toHaveValue('111111')
+      await expect(wrongCode).toBeVisible()
+
+      // O código atual ainda vale, com os mesmos erros.
+      await sendCode(page, CODE)
+      await expect(title(page)).toHaveText('Crie outra senha')
+    })
+
+    test(`in "Passaram 15 minutos…": "${message}"`, async ({ page }) => {
+      await typeRightCode(page)
+      api.expireResetPermission()
+      await fillNewPassword(page)
+      await changeButton(page).click()
+      await expect(page.getByText('Passaram 15 minutos', { exact: false })).toBeFocused()
+      api.limitResetCodeRequests(limit, seconds)
+      await anotherCodeButton(page).focus()
+      await page.keyboard.press('Enter')
+      await expectWait(page, anotherCodeButton(page), message)
+
+      api.liftResetCodeLimit()
+      await page.keyboard.press('Enter')
+      await expect(title(page)).toHaveText('Digite o código')
+    })
+  }
 })
 
 test.describe('E01-REQ-37 and E01-REQ-43: the new password', () => {

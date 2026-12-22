@@ -12,6 +12,8 @@ import type {
 import type { components } from '../../src/api/schema'
 
 type Problem = components['schemas']['Problem']
+type WrongResetCodeProblem = components['schemas']['WrongResetCodeProblem']
+type TooManyResetCodesProblem = components['schemas']['TooManyResetCodesProblem']
 
 /** O mesmo Problem da API para link usado, vencido, trocado e desconhecido. */
 const GONE: Problem = {
@@ -21,7 +23,7 @@ const GONE: Problem = {
   errors: [],
 }
 
-/** O mesmo Problem da API para o código vencido, usado ou trocado: o título é o do código errado. */
+/** O mesmo Problem da API para o código vencido, usado, trocado ou com 5 erros: o título é o do código errado. */
 const CODE_GONE: Problem = {
   status: 410,
   title: 'Código inválido',
@@ -29,12 +31,15 @@ const CODE_GONE: Problem = {
   errors: [],
 }
 
-const WRONG_CODE: Problem = {
+const wrongCode = (remainingAttempts: number): WrongResetCodeProblem => ({
   status: 422,
   title: 'Código inválido',
   detail: 'Confira os 6 números da mensagem mais nova.',
   errors: [],
-}
+  remainingAttempts,
+})
+
+const MAXIMUM_CODE_FAILURES = 5
 
 const PERMISSION_GONE: Problem = {
   status: 410,
@@ -72,6 +77,9 @@ export class SimulatedApi {
   readonly receivedPasswordResets: ConfirmationRequest[] = []
   /** O estado de cada código, por "e-mail:código". Código que não está aqui não confere. */
   private readonly resetCodes = new Map<string, 'valid' | 'gone'>()
+  /** Os códigos errados desde o último pedido, por e-mail. O e-mail que não está aqui não pediu código. */
+  private readonly resetCodeFailures = new Map<string, number>()
+  private answerResetCodeRequest: (route: Route) => Promise<void> = (route) => this.acceptRequest(route)
   /** O e-mail do código certo, enquanto a permissão de troca vale. Faz o papel do cookie, que o site não lê. */
   private permittedEmail: string | null = null
   private answerResetCodeCheck: (route: Route) => Promise<void> = (route) => this.checkResetCode(route)
@@ -112,7 +120,9 @@ export class SimulatedApi {
     await context.route('**/api/v1/email-confirmation/details', (route) => api.receiveConfirmationDetails(route))
     await context.route('**/api/v1/email-confirmation', (route) => api.receiveConfirmation(route))
     await context.route('**/api/v1/email-confirmation/requests', (route) => api.receiveConfirmationEmailRequest(route))
-    await context.route('**/api/v1/password-reset/requests', (route) => api.receivePasswordReset(route, api.acceptRequest))
+    await context.route('**/api/v1/password-reset/requests', (route) =>
+      api.receivePasswordReset(route, api.answerResetCodeRequest),
+    )
     await context.route('**/api/v1/password-reset/code', (route) => api.receivePasswordReset(route, api.answerResetCodeCheck))
     await context.route('**/api/v1/password-reset/password', (route) =>
       api.receivePasswordReset(route, api.answerPasswordChange),
@@ -248,6 +258,30 @@ export class SimulatedApi {
   /** Um código que a mensagem trouxe para o e-mail: vale, ou venceu, já foi usado ou foi trocado por um mais novo. */
   addResetCode(email: string, code: string, state: 'valid' | 'gone' = 'valid') {
     this.resetCodes.set(`${email}:${code}`, state)
+    if (!this.resetCodeFailures.has(email)) this.resetCodeFailures.set(email, 0)
+  }
+
+  /** Recusa os pedidos de código por excesso, com a espera em Retry-After e o limite que barrou. */
+  limitResetCodeRequests(limit: TooManyResetCodesProblem['limit'], waitInSeconds: number) {
+    const problem: TooManyResetCodesProblem = {
+      status: 429,
+      title: 'Muitos pedidos',
+      detail: 'Espere os segundos indicados em Retry-After para pedir outro código.',
+      errors: [],
+      limit,
+    }
+    this.answerResetCodeRequest = (route) =>
+      route.fulfill({
+        status: 429,
+        headers: { 'Retry-After': `${waitInSeconds}` },
+        contentType: 'application/problem+json',
+        body: JSON.stringify(problem),
+      })
+  }
+
+  /** A espera acabou: os pedidos de código voltam a ser aceitos. */
+  liftResetCodeLimit() {
+    this.answerResetCodeRequest = (route) => this.acceptRequest(route)
   }
 
   /** Segura as conferências do código até a função devolvida ser chamada. */
@@ -412,16 +446,44 @@ export class SimulatedApi {
     await answer(route)
   }
 
-  /** Como a API: a mesma resposta, com ou sem conta. */
-  private readonly acceptRequest = (route: Route) => route.fulfill({ status: 202 })
+  /** Como a API: a mesma resposta, com ou sem conta, e a contagem de erros recomeça. */
+  private async acceptRequest(route: Route) {
+    const email = this.readEmail(route)
+    // O código que chegou a 5 erros continua recusado depois do pedido novo.
+    if (this.hasNoAttemptsLeft(email)) this.endResetCodes(email)
+    this.resetCodeFailures.set(email, 0)
+    await route.fulfill({ status: 202 })
+  }
 
+  /** Como a API: sem pedido não há o que tentar, e o quinto erro acaba com o código, mesmo o certo. */
   private async checkResetCode(route: Route) {
-    const { email, code } = route.request().postDataJSON() as { email: string; code: string }
-    const state = this.resetCodes.get(`${email.trim().toLowerCase()}:${code}`)
-    if (!state) return this.fulfillProblem(route, WRONG_CODE)
-    if (state === 'gone') return this.fulfillProblem(route, CODE_GONE)
-    this.permittedEmail = email.trim().toLowerCase()
+    const email = this.readEmail(route)
+    const { code } = route.request().postDataJSON() as { code: string }
+    const state = this.resetCodes.get(`${email}:${code}`)
+    if (!state) return this.countResetCodeFailure(route, email)
+    if (state === 'gone' || this.hasNoAttemptsLeft(email)) return this.fulfillProblem(route, CODE_GONE)
+    this.permittedEmail = email
     await route.fulfill({ status: 204 })
+  }
+
+  private async countResetCodeFailure(route: Route, email: string) {
+    const failures = this.resetCodeFailures.get(email)
+    if (failures === undefined) return this.fulfillProblem(route, CODE_GONE)
+    this.resetCodeFailures.set(email, failures + 1)
+    const remaining = MAXIMUM_CODE_FAILURES - failures - 1
+    await this.fulfillProblem(route, remaining > 0 ? wrongCode(remaining) : CODE_GONE)
+  }
+
+  private hasNoAttemptsLeft(email: string): boolean {
+    return (this.resetCodeFailures.get(email) ?? 0) >= MAXIMUM_CODE_FAILURES
+  }
+
+  private endResetCodes(email: string) {
+    for (const key of this.resetCodes.keys()) if (key.startsWith(`${email}:`)) this.resetCodes.set(key, 'gone')
+  }
+
+  private readEmail(route: Route): string {
+    return (route.request().postDataJSON() as { email: string }).email.trim().toLowerCase()
   }
 
   /** Troca a senha da conta do código, gasta a permissão e fecha a conta em todos os aparelhos. */
@@ -431,7 +493,7 @@ export class SimulatedApi {
     const { password } = route.request().postDataJSON() as { password: string }
     const account = this.accounts.get(email)
     if (account) this.accounts.set(email, { ...account, password })
-    for (const key of this.resetCodes.keys()) if (key.startsWith(`${email}:`)) this.resetCodes.set(key, 'gone')
+    this.endResetCodes(email)
     this.permittedEmail = null
     this.endSession()
     await route.fulfill({ status: 204 })

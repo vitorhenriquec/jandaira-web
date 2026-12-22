@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { newEmail, PASSWORD, readResetCode, signIn, signUp } from '../support/realAccount'
 
 const NEW_PASSWORD = 'Nuvem#82kt'
+const ONE_MINUTE_IN_MS = 60_000
 const RESET_COOKIE = '__Host-jandaira-password-reset'
 
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -19,6 +20,8 @@ async function typeCode(page: Page, code: string) {
  * e o código que chega por e-mail confirma também o e-mail (AD-31).
  */
 test('Ana forgets the password on the computer, and the phone asks for the new one', async ({ page, browser }) => {
+  // O limite é de 1 pedido por minuto, e a API real não tem relógio de teste.
+  test.setTimeout(180_000)
   const phone = page
   const email = newEmail()
   await signUp(phone, 'Ana Souza', email)
@@ -46,7 +49,8 @@ test('Ana forgets the password on the computer, and the phone asks for the new o
   await computer.getByRole('button', { name: 'Já tenho um código' }).click()
   await expect(title(computer)).toHaveText('Digite o código')
 
-  // "Enviar outro código": só o mais novo vale.
+  // "Enviar outro código", 1 minuto depois: só o mais novo vale.
+  await computer.waitForTimeout(ONE_MINUTE_IN_MS)
   await computer.getByRole('button', { name: 'Enviar outro código' }).click()
   await expect(computer.getByRole('status')).toHaveText('Código novo enviado. Só o mais novo vale.')
   const code = await readResetCode(computer, email, 2)
@@ -97,4 +101,55 @@ test('Ana forgets the password on the computer, and the phone asks for the new o
   await expect(stranger.getByText('Toque em "Enviar outro código"', { exact: false })).toBeFocused()
   await another.close()
   await computerContext.close()
+})
+
+/** Pede o código e erra 5 vezes: a tela conta as tentativas e, no quinto erro, oferece outro código. */
+async function askCodeAndFailFiveTimes(page: Page, email: string) {
+  await page.goto('/esqueci-a-senha')
+  await page.getByLabel('Seu e-mail').fill(email)
+  await page.getByRole('button', { name: 'Enviar o código' }).click()
+  await expect(title(page)).toHaveText('Digite o código')
+  // Tem 6 caracteres e não é número: nunca é o código sorteado.
+  await codeField(page).fill('abcdef')
+  for (const left of ['4 vezes', '3 vezes', '2 vezes', '1 vez']) {
+    await continueButton(page).click()
+    await expect(page.getByText(`Código inválido. Você pode tentar mais ${left}.`, { exact: true })).toBeVisible()
+    await expect(codeField(page)).toBeFocused()
+  }
+  await continueButton(page).click()
+  await expect(page.getByText('Toque em "Enviar outro código"', { exact: false })).toBeFocused()
+}
+
+/** Verify da história 1.25: Ana erra 5 vezes, espera e troca a senha com o código novo. Sem conta, a tela diz o mesmo. */
+test('Ana fails the code 5 times, waits a minute and changes the password with the new code', async ({ page }) => {
+  test.setTimeout(180_000)
+  const email = newEmail()
+  await signUp(page, 'Ana Souza', email)
+  await expect(toConfirm(page)).toBeVisible()
+  const anotherCode = page.getByRole('button', { name: 'Enviar outro código' })
+  const wait = page.getByRole('alert').filter({ hasText: 'Espere 1 minuto para pedir outro código.' })
+
+  await askCodeAndFailFiveTimes(page, email)
+  const endedCode = await readResetCode(page, email)
+  await typeCode(page, endedCode)
+  await expect(page.getByText('Toque em "Enviar outro código"', { exact: false })).toBeFocused()
+
+  await page.waitForTimeout(ONE_MINUTE_IN_MS)
+  await anotherCode.click()
+  // Com a conta aberta, o cabeçalho também tem uma área de estado.
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('Código novo enviado. Só o mais novo vale.')
+  await anotherCode.click()
+  await expect(wait).toBeVisible()
+  await expect(anotherCode).toBeFocused()
+
+  await typeCode(page, await readResetCode(page, email, 2))
+  await expect(title(page)).toHaveText('Crie outra senha')
+  await page.getByLabel('Crie uma senha').fill(NEW_PASSWORD)
+  await page.getByLabel('Escreva a senha de novo').fill(NEW_PASSWORD)
+  await page.getByRole('button', { name: 'Trocar a senha' }).click()
+  await expect(title(page)).toHaveText('Senha trocada')
+
+  await askCodeAndFailFiveTimes(page, newEmail())
+  await anotherCode.click()
+  await expect(wait).toBeVisible()
 })
