@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { BrowserContext, Route } from '@playwright/test'
+import { type BrowserContext, expect, type Route } from '@playwright/test'
 import type {
   AccountRole,
   ChangeRoleRequest,
@@ -40,6 +40,12 @@ const wrongCode = (remainingAttempts: number): WrongResetCodeProblem => ({
 })
 
 const MAXIMUM_CODE_FAILURES = 5
+
+/** O nome da marca de página aberta no aparelho. */
+export const OPEN_PAGE_MARK = 'jandaira-open-page'
+
+/** Tudo o que o site pode guardar no aparelho: a marca, só com a hora. */
+export const onlyTheMark = { [OPEN_PAGE_MARK]: expect.stringMatching(/^\d{13}$/) }
 
 const PERMISSION_GONE: Problem = {
   status: 410,
@@ -104,8 +110,13 @@ export class SimulatedApi {
 
   private constructor(private readonly context: BrowserContext) {}
 
-  static async start(context: BrowserContext): Promise<SimulatedApi> {
+  /**
+   * Sem dizer o contrário, o aparelho tem a marca de uma página que estava aberta agora há pouco: sem ela, o site
+   * encerraria a conta que o teste abre direto na API.
+   */
+  static async start(context: BrowserContext, { hasRecentMark = true } = {}): Promise<SimulatedApi> {
     const api = new SimulatedApi(context)
+    if (hasRecentMark) await context.addInitScript(saveMarkIfMissing, OPEN_PAGE_MARK)
     await context.route('**/api/v1/session', (route) => {
       const method = route.request().method()
       if (method === 'DELETE') return api.receiveSignOut(route)
@@ -751,6 +762,12 @@ export class SimulatedApi {
     })
     return true
   }
+}
+
+/** Roda no navegador, antes do site. As páginas em branco não têm armazenamento. */
+function saveMarkIfMissing(key: string) {
+  if (!location.protocol.startsWith('http')) return
+  if (localStorage.getItem(key) === null) localStorage.setItem(key, `${Date.now()}`)
 }
 
 /** Como a API compara: sem acento e em minúsculas. */

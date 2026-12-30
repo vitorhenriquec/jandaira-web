@@ -1,5 +1,5 @@
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
-import { SimulatedApi } from './support/simulatedApi'
+import { onlyTheMark, SimulatedApi } from './support/simulatedApi'
 
 const OFFLINE =
   'Não deu para sair, porque a internet caiu. Sua conta continua aberta neste aparelho. Tente de novo quando a internet voltar.'
@@ -313,7 +313,8 @@ test.describe('E01-REQ-10: nothing stays in the device', () => {
       databases: (await indexedDB.databases()).map(({ name }) => name),
       caches: await caches.keys(),
     }))
-    expect(stored).toMatchObject({ local: {}, session: [], databases: [], caches: [] })
+    expect(stored.local).toEqual(onlyTheMark)
+    expect(stored).toMatchObject({ session: [], databases: [], caches: [] })
     expect(stored.everything).not.toContain('Ana')
     expect(await context.cookies()).toEqual([])
   })

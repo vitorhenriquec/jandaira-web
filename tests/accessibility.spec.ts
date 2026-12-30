@@ -14,6 +14,8 @@ interface PageUnderTest {
   isAdministrator?: boolean
   /** A lista de usuários não responde. */
   isListHeld?: boolean
+  /** A conta ficou esquecida, sem nenhuma página aberta: ela fecha ao abrir. */
+  isForgotten?: boolean
   prepare?: (page: Page, api: SimulatedApi) => Promise<void>
 }
 
@@ -803,6 +805,14 @@ const pages: PageUnderTest[] = [
   ...usersStates,
   ...changeRoleStates,
   {
+    name: 'sign in after the forgotten account closed',
+    path: '/minhas-aulas',
+    title: 'Entrar | Jandaira',
+    signedInAs: 'Ana Souza',
+    isForgotten: true,
+    prepare: (page) => expect(page.getByText('Entre de novo para continuar.')).toBeVisible(),
+  },
+  {
     name: 'signed out',
     path: '/voce-saiu',
     title: 'Você saiu | Jandaira',
@@ -811,10 +821,11 @@ const pages: PageUnderTest[] = [
 ]
 
 for (const pageUnderTest of pages) {
-  const { name, path, title, signedInAs, isApiDown, emailToConfirm, isAdministrator, isListHeld, prepare } = pageUnderTest
+  const { name, path, title, signedInAs, isApiDown, emailToConfirm, isAdministrator, isListHeld, isForgotten, prepare } =
+    pageUnderTest
   test.describe(name, () => {
     test.beforeEach(async ({ page, context }) => {
-      const api = await SimulatedApi.start(context)
+      const api = await SimulatedApi.start(context, { hasRecentMark: !isForgotten })
       api.addConfirmationLink(LINK_CODE, 'A'.repeat(120), LONGEST_EMAIL)
       if (signedInAs) {
         const emailConfirmed = !emailToConfirm

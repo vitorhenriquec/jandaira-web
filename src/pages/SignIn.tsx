@@ -105,7 +105,7 @@ function SignInForm() {
 }
 
 function useSignIn() {
-  const { receiveSession, readRememberedEmail, rememberEmail } = useSession()
+  const { enterAccount, readRememberedEmail, rememberEmail } = useSession()
   const [values, setValues] = useState<SignInValues>(() => ({ email: readRememberedEmail(), password: '' }))
   const [errors, setErrors] = useState<SignInErrors>({})
   const [refusal, setRefusal] = useState<string>()
@@ -143,8 +143,7 @@ function useSignIn() {
     sending.current = true
     setIsSending(true)
     try {
-      const session = await signIn(values)
-      await receiveSession(session, form.current !== null)
+      await enterAccount(() => signIn(values), () => form.current !== null)
     } catch (error) {
       showFailure(error)
     } finally {

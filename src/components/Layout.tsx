@@ -3,7 +3,7 @@ import { Link, matchPath, NavLink, Outlet, ScrollRestoration, useLocation } from
 import { useSession } from '../accounts/SessionProvider'
 import { useSignOut } from '../accounts/useSignOut'
 
-// "Minhas aulas" e a Administração levam a "Você saiu" assim que a conta fecha.
+// "Minhas aulas" e a Administração levam a "Você saiu" assim que a pessoa sai.
 const SIGNED_OUT_PATHS = [
   '/voce-saiu',
   '/minhas-aulas',
@@ -15,9 +15,10 @@ const SIGNED_OUT_PATHS = [
 /** Cabeçalho, conteúdo e rodapé de todas as páginas. */
 export function Layout() {
   const content = useRef<HTMLElement>(null)
-  const { pathname } = useLocation()
+  const { pathname, key } = useLocation()
   const previousPathname = useRef(pathname)
-  const { session, refreshSession } = useSession()
+  const lastReadPathname = useRef<string>(undefined)
+  const { session, refreshSession, retryClosingExpiredSession } = useSession()
   const { failure, isSigningOut, leave } = useSignOut()
   const isAccountOpen = session.status === 'open'
   const isAdministrator = session.status === 'open' && session.administrator
@@ -29,12 +30,15 @@ export function Layout() {
     previousPathname.current = pathname
   }, [pathname])
 
-  // A conta pode ter sido aberta em outra aba desde a última página.
+  // A conta pode ter sido aberta em outra aba desde a última página. Um toque que fica na mesma página, como o nome
+  // Jandaira no início, só tenta de novo encerrar a sessão vencida: senão, cada filtro de lista faria mais um pedido.
   useEffect(() => {
+    const isSamePage = lastReadPathname.current === pathname
+    lastReadPathname.current = pathname
     // Quem acabou de sair fica em "Você saiu". A API diria que outra pessoa entrou, e a aba abriria a conta dela.
     if (session.status === 'signed-out' && SIGNED_OUT_PATHS.some((path) => matchPath(path, pathname))) return
-    void refreshSession()
-  }, [pathname, refreshSession])
+    void (isSamePage ? retryClosingExpiredSession() : refreshSession())
+  }, [pathname, key, refreshSession, retryClosingExpiredSession])
 
   return (
     <>
