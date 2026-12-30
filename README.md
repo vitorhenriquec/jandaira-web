@@ -63,6 +63,25 @@ A `journey` também erra senhas de propósito. Depois de 100 erros em 15 minutos
 docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.failed_sign_ins"
 ```
 
+## A conta fecha com o navegador
+
+Um navegador que restaura as abas restaura também o cookie da sessão. Por isso, a conta fecha depois de 10 minutos sem nenhuma página da Jandaira aberta (AD-26). Quem cuida disso é `pagePresence`, em `src/accounts/`:
+
+- **Marca:** `jandaira-open-page`, no `localStorage`, guarda só a hora. Cada página aberta a grava a cada 10 segundos e ao ser deixada.
+- **Trava `jandaira-open-page`:** cada página que conta como aberta a segura (Web Locks). Com outra página aberta, a marca vencida não fecha a conta.
+- **Trava `jandaira-opening`:** põe em fila as abas restauradas juntas, e também a entrada feita enquanto a sessão antiga é encerrada.
+
+Se a marca venceu e não há outra página aberta, a página encerra a sessão na API antes de qualquer outro pedido da conta. Se não consegue, age como sem conta e tenta de novo na próxima troca de página.
+
+Uma tela nova precisa respeitar isto:
+
+- Só pede dado da conta com `session.status === 'open'`, de `useSession`. Antes disso, a marca pode não ter sido conferida.
+- Abre a conta só por `enterAccount`, nunca chamando a API direto.
+- Diante de um 401, chama `refreshSession`: a conta passa a `closed`, e a tela leva a "Entrar", com "Entre de novo para continuar.". `signed-out` é só de quem saiu ou deu lugar a outra pessoa.
+- Não segura outra trava nem guarda outro dado no aparelho.
+
+Nos testes, `SimulatedApi.start` deixa uma marca recente no aparelho. Para testar sem ela, use `{ hasRecentMark: false }`.
+
 ## Listas
 
 Toda lista do site pagina do mesmo jeito (AD-35). Uma tela nova não cria paginação própria: usa estas duas peças, que não conhecem contas nem usuários.
