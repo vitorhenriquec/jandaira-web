@@ -98,11 +98,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // Sem conta aberta, não há o que fechar, e quem está escrevendo em um formulário continua.
         const { status } = latestSession.current
         if (status !== 'open' && status !== 'loading') return
-        if (message === 'session-ended') return forgetAccount('closed')
+        if (message === 'session-ended') {
+          // Quem tentou sair saiu, mesmo que outra aba descubra antes, e conta isso às outras.
+          return hasTriedToSignOut.current ? forgetLostAccount('closed') : forgetAccount('closed')
+        }
         isInDoubt.current = true
         void refreshSession()
       },
-      [forgetAccount, refreshSession],
+      [forgetAccount, forgetLostAccount, refreshSession],
     ),
   )
 
