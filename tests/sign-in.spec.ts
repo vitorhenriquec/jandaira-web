@@ -294,7 +294,8 @@ test.describe('E01-REQ-05: another person in the same browser', () => {
     )
     await expect(anaTab).toHaveURL('/minhas-aulas')
     await expect(anaTab.locator('body')).not.toContainText(/Ana|Você saiu/)
-    await expect(signOutButton(anaTab)).toHaveCount(0)
+    await expect(header(anaTab).getByRole('link')).toHaveText([/^Jandaira/, 'Entrar'])
+    await expect(header(anaTab).getByRole('button')).toHaveText(['Sair'])
   })
 
   test('a check that the tab makes on its own keeps the known account when it gets no answer', async ({ page }) => {
