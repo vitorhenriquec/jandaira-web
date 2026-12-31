@@ -89,3 +89,13 @@ export async function readSessionCode(context: BrowserContext): Promise<string> 
   if (!cookie) throw new Error('A conta precisa estar aberta')
   return cookie.value
 }
+
+/** Espera a API encerrar a sessão, o que apaga o cookie, e tenta usar o código antigo. */
+export async function expectOldCodeRefused(page: Page, context: BrowserContext, code: string) {
+  await expect.poll(() => context.cookies()).toEqual([])
+  const { hostname: domain } = new URL(page.url())
+  const cookie = { name: SESSION_COOKIE, value: code, domain, path: '/', secure: true, httpOnly: true }
+  await context.addCookies([{ ...cookie, sameSite: 'Lax' }])
+  expect((await context.cookies()).map(({ value }) => value)).toEqual([code])
+  expect(await page.evaluate(async () => (await fetch('/api/v1/session')).status)).toBe(204)
+}
