@@ -21,11 +21,9 @@ interface AdministratorPageProps {
 export function AdministratorPage({ title, trail, children }: AdministratorPageProps) {
   const { session } = useSession()
   const location = useLocation()
-  const { hasSessionEnded, isMissing, checkRefusal } = useRefusals()
+  const { isMissing, checkRefusal } = useRefusals()
   useFocusWhenRoleIsLost(session)
-  // A sessão lida de novo diria "Você saiu"; quem a perdeu no meio vai a "Entrar", que pede para entrar de novo.
-  const isSessionGone = hasSessionEnded && session.status !== 'open'
-  if (isSessionGone || session.status === 'closed') return <Navigate to={signInPath(location)} replace />
+  if (session.status === 'closed') return <Navigate to={signInPath(location)} replace />
   if (session.status === 'signed-out') return <Navigate to="/voce-saiu" replace />
   // Sem o título: a página não aparece antes de a API dizer quem está com a conta aberta.
   if (session.status === 'loading') return <p role="status">Abrindo…</p>
@@ -63,7 +61,6 @@ function useFocusWhenRoleIsLost(session: SessionState) {
  */
 function useRefusals() {
   const { refreshSession } = useSession()
-  const [hasSessionEnded, setHasSessionEnded] = useState(false)
   const [isMissing, setIsMissing] = useState(false)
 
   const checkRefusal = useCallback(
@@ -72,7 +69,6 @@ function useRefusals() {
       const isNotFound = failure.reason === 'not-found'
       if (!isSessionEnded(failure) && !isNotFound) return
       if (isNotFound) setIsMissing(true)
-      else setHasSessionEnded(true)
       await refreshSession()
     },
     [refreshSession],
@@ -83,5 +79,5 @@ function useRefusals() {
     if (isMissing) document.querySelector<HTMLElement>('main')?.focus()
   }, [isMissing])
 
-  return { hasSessionEnded, isMissing, checkRefusal }
+  return { isMissing, checkRefusal }
 }

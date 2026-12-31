@@ -136,7 +136,7 @@ function SignInWithEmailButton({ email }: { email: string }) {
 }
 
 function useSignUp() {
-  const { receiveSession } = useSession()
+  const { enterAccount } = useSession()
   const [values, setValues] = useState(emptyForm)
   const [problems, setProblems] = useState(noProblems)
   const [failure, setFailure] = useState<string>()
@@ -175,8 +175,7 @@ function useSignUp() {
     setIsSending(true)
     try {
       const { name, email, password } = values
-      const session = await createAccount({ name, email, password })
-      await receiveSession(session, form.current !== null)
+      await enterAccount(() => createAccount({ name, email, password }), () => form.current !== null)
     } catch (error) {
       showFailure(error)
     } finally {

@@ -1,5 +1,5 @@
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
-import { SimulatedApi } from './support/simulatedApi'
+import { onlyTheMark, SimulatedApi } from './support/simulatedApi'
 
 const PASSWORD = 'Bola#73fim'
 const REFUSED =
@@ -154,7 +154,8 @@ test.describe('E01-REQ-05: sign in', () => {
       everything: JSON.stringify([{ ...sessionStorage }, history.state]),
       databases: (await indexedDB.databases()).map(({ name }) => name),
     }))
-    expect(stored).toMatchObject({ local: {}, session: [], databases: [] })
+    expect(stored.local).toEqual(onlyTheMark)
+    expect(stored).toMatchObject({ session: [], databases: [] })
     expect(stored.everything).not.toMatch(/ana|Ana|Bola/)
     expect(await context.cookies()).toEqual([])
   })

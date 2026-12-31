@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { SimulatedApi } from './support/simulatedApi'
+import { onlyTheMark, SimulatedApi } from './support/simulatedApi'
 
 const VALID_PASSWORD = 'Bola#73fim'
 const HIDDEN_REPETITION = 'Toque em Mostrar a senha, o botão do olho, para ver qual.'
@@ -95,7 +95,7 @@ test.describe('E01-REQ-01: create the account', () => {
       session: Object.entries(sessionStorage).filter(([key]) => !key.startsWith('react-router')),
       databases: (await indexedDB.databases()).map(({ name }) => name),
     }))
-    expect(stored).toEqual({ local: {}, session: [], databases: [] })
+    expect(stored).toEqual({ local: onlyTheMark, session: [], databases: [] })
     expect(await context.cookies()).toEqual([])
   })
 

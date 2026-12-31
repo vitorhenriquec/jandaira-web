@@ -1,10 +1,10 @@
 import { useEffect } from 'react'
 
 /**
- * O aviso entre abas é sempre um destes, sem nenhum dado da pessoa: "a pessoa saiu" ou "a conta aberta
- * pode ser outra; confira com a API".
+ * O aviso entre abas é sempre um destes, sem nenhum dado da pessoa: "a pessoa saiu", "a sessão acabou sem
+ * a pessoa sair" ou "a conta aberta pode ser outra; confira com a API".
  */
-type TabMessage = 'signed-out' | 'check-session'
+type TabMessage = 'signed-out' | 'session-ended' | 'check-session'
 
 const channel = new BroadcastChannel('jandaira-session')
 

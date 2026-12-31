@@ -33,7 +33,7 @@ const NEW_CODE_SENT = 'Código novo enviado. Só o mais novo vale.'
  * endereço, ao histórico nem ao armazenamento do navegador. Recarregar volta ao começo, com o campo vazio.
  */
 export function ForgotPassword() {
-  const { readRememberedEmail, rememberEmail, refreshSession } = useSession()
+  const { readRememberedEmail, rememberEmail, checkSessionInAllTabs } = useSession()
   // O e-mail que veio de "Entrar" serve uma vez só.
   const [email, setEmail] = useState(readRememberedEmail)
   useEffect(() => rememberEmail(''), [rememberEmail])
@@ -51,8 +51,8 @@ export function ForgotPassword() {
 
   function finish() {
     setStep('changed')
-    // A troca fechou a conta em todos os aparelhos: as outras abas deste navegador também ficam sabendo.
-    void refreshSession()
+    // A troca fechou a conta em todos os aparelhos, e esta aba pode nem saber que havia uma aberta.
+    void checkSessionInAllTabs()
   }
 
   return (

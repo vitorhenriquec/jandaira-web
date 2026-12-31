@@ -36,8 +36,8 @@ describe('what a tab shows after the API says who has the account open', () => {
     expect(stateAfterAnswer(openState(ana), otherAna)).toEqual({ status: 'signed-out' })
   })
 
-  it('a tab whose account closed is signed out', () => {
-    expect(stateAfterAnswer(openState(ana), null)).toEqual({ status: 'signed-out' })
+  it('a tab whose session ended without "Sair" is closed, and asks to sign in again', () => {
+    expect(stateAfterAnswer(openState(ana), null)).toEqual({ status: 'closed' })
   })
 
   it.each(withoutAccount)('a tab that is $status follows the answer', (previous) => {

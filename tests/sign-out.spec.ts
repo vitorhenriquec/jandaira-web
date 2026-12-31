@@ -1,5 +1,5 @@
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
-import { SimulatedApi } from './support/simulatedApi'
+import { onlyTheMark, SimulatedApi } from './support/simulatedApi'
 
 const OFFLINE =
   'Não deu para sair, porque a internet caiu. Sua conta continua aberta neste aparelho. Tente de novo quando a internet voltar.'
@@ -246,6 +246,26 @@ test.describe('E01-REQ-09: the other tabs', () => {
     await expectSignedOut(otherTab)
   })
 
+  test('the tab that tried to sign out says so even when another tab finds out first', async ({ page, context }) => {
+    await openMyLessons(page)
+    const otherTab = await openInAnotherTab(context, '/minhas-aulas')
+    await expect(otherTab.getByText('Você entrou como Ana Souza.')).toBeVisible()
+    await otherTab.evaluate(() => {
+      const messages: unknown[] = []
+      Object.assign(window, { messages })
+      new BroadcastChannel('jandaira-session').onmessage = ({ data }) => messages.push(data)
+    })
+    api.loseSignOutAnswers()
+    await signOutButton(page).click()
+    await expect(page.getByRole('alert')).toHaveText(SERVER)
+
+    await header(otherTab).getByRole('link', { name: /^Jandaira/ }).click()
+    await expect(createAccountLink(otherTab)).toBeVisible()
+    await expectSignedOut(page)
+    const readMessages = () => otherTab.evaluate(() => (window as unknown as { messages: unknown[] }).messages)
+    await expect.poll(readMessages).toEqual(['session-ended', 'signed-out'])
+  })
+
   for (const path of ['/entrar', '/criar-conta']) {
     test(`a filled "${path}" becomes empty even when the answer of the sign-out is lost`, async ({ page, context }) => {
       api.endSession()
@@ -313,7 +333,8 @@ test.describe('E01-REQ-10: nothing stays in the device', () => {
       databases: (await indexedDB.databases()).map(({ name }) => name),
       caches: await caches.keys(),
     }))
-    expect(stored).toMatchObject({ local: {}, session: [], databases: [], caches: [] })
+    expect(stored.local).toEqual(onlyTheMark)
+    expect(stored).toMatchObject({ session: [], databases: [], caches: [] })
     expect(stored.everything).not.toContain('Ana')
     expect(await context.cookies()).toEqual([])
   })
