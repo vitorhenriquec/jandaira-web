@@ -15,7 +15,6 @@ const FORBIDDEN = 403
 interface Visit {
   leaving: AbortController
   checking?: Promise<boolean>
-  retrying?: Promise<boolean>
 }
 
 const startVisit = (): Visit => ({ leaving: new AbortController() })
@@ -98,24 +97,18 @@ function createPagePresence() {
     })
   }
 
-  /** Tenta de novo encerrar a sessão da saída pendente. Devolve se havia uma quando chegou a vez desta página. */
-  function retrySignOut(): Promise<boolean> {
-    if (!hasPendingSignOut()) return Promise.resolve(false)
-    const thisVisit = visit
-    // Com a API muda, cada tentativa custa 20 segundos: uma por vez, para a fila não crescer sem parar.
-    thisVisit.retrying ??= retryInLine(thisVisit.leaving.signal).finally(() => {
-      thisVisit.retrying = undefined
-    })
-    return thisVisit.retrying
-  }
-
-  async function retryInLine(signal: AbortSignal): Promise<boolean> {
-    const wasPending = await waitInLine(signal, async () => {
-      if (!hasPendingSignOut()) return false
+  /**
+   * Tenta de novo encerrar a sessão da saída pendente. Devolve se havia uma para esta página tentar. Não espera na fila:
+   * com a API muda, as tentativas de todas as abas atrasariam quem quer entrar, em 20 segundos cada uma. Quem está com a
+   * trava já encerra ou entra, e a próxima tentativa vem em um minuto.
+   */
+  async function retrySignOut(): Promise<boolean> {
+    if (!hasPendingSignOut()) return false
+    return navigator.locks.request(OPENING_LOCK, { ifAvailable: true }, async (lock) => {
+      if (!lock || !hasPendingSignOut()) return false
       await closePendingSession()
       return true
     })
-    return wasPending ?? false
   }
 
   /**

@@ -78,7 +78,7 @@ Se a marca venceu e não há outra página aberta, a página encerra a sessão n
 "Sair" sempre fecha a conta na tela e no aparelho. Se a API não confirma, fica no `localStorage` a marca `jandaira-pending-sign-out` (`src/accounts/pendingSignOut.ts`), sempre com o mesmo valor: não tem prazo, hora, nem nada da pessoa ou da sessão. Ela é gravada no toque, antes do pedido, porque a página pode ser fechada durante "Saindo…".
 
 - **Com a marca,** encerrar a sessão vem antes de qualquer pedido de dado da conta, em toda aba. A página pública aparece logo, e a página da conta leva a "Entrar".
-- **Novas tentativas:** ao abrir ou trocar de página, quando a internet volta e a cada minuto (`usePendingSignOutRetry`).
+- **Novas tentativas:** ao abrir ou trocar de página, quando a internet volta e a cada minuto (`usePendingSignOutRetry`). As duas últimas não esperam na fila: se outra aba já está encerrando ou entrando, ficam para o minuto seguinte.
 - **A marca some** quando a API confirma o encerramento, ou uma entrada nova, que também encerra a sessão antiga. Os dois passam pela trava `jandaira-opening`: a resposta de um encerramento apaga o cookie e, depois de uma entrada, apagaria o da conta nova.
 - **Recusa 403,** da proteção CSRF: não é saída pendente. A conta continua aberta, e o erro aparece no console.
 

@@ -179,6 +179,19 @@ test.describe('E01-REQ-11: "Sair" closes the account without an answer', () => {
     await expectClosed(late)
   })
 
+  test('when the page is closed during "Saindo…", the other tabs close right away', async ({ page, context }) => {
+    const lessons = await openTab(context, '/minhas-aulas')
+    await expect(welcome(lessons)).toBeVisible()
+    await openMyLessons(page)
+    api.neverAnswerSignOuts()
+    await signOutButton(page).click()
+    await expect(signOutStatus(page)).toBeVisible()
+    await expect(welcome(lessons)).toBeVisible()
+    await page.close()
+    await expectSignedOut(lessons)
+    expect(await readPendingSignOut(lessons)).toBe('yes')
+  })
+
   test('the other tabs close as they do with internet', async ({ page, context }) => {
     const lessons = await openTab(context, '/minhas-aulas')
     const home = await openTab(context, '/')
@@ -354,6 +367,21 @@ test.describe('E01-REQ-11: when the connection is back', () => {
     for (const tab of tabs) await expectAskedToSignIn(tab)
     for (const read of readings) expect(await read()).not.toContain('Ana')
     await expectClosed(page)
+  })
+
+  test('with three tabs open and a mute API, the tries do not pile up', async ({ page, context }) => {
+    await context.clock.install()
+    await signOutOffline(page)
+    const tabs = [page, await openTab(context, '/minhas-aulas'), await openTab(context, '/minhas-aulas')]
+    for (const tab of tabs.slice(1)) await expectAskedToSignIn(tab)
+    api.neverAnswerSignOuts()
+    await recoverInternet(context)
+    await expect.poll(() => api.receivedSignOuts.length).toBe(1)
+    // A primeira tentativa desiste. Se as outras esperassem na fila, seria a vez delas.
+    await context.clock.runFor(21_000)
+    await letTheTabSettle(page)
+    expect(api.receivedSignOuts).toHaveLength(1)
+    expect(await readPendingSignOut(page)).toBe('yes')
   })
 
   test('a tab that still shows the account forgets it, and tells the others', async ({ page, context }) => {

@@ -162,7 +162,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const retryPendingSignOut = useCallback(async () => {
     const wasPending = await pagePresence.retrySignOut()
     const { status } = latestSession.current
-    // A aba que tocou em "Sair" foi fechada antes de avisar, e esta ainda mostra a conta.
+    // O aviso da aba que tocou em "Sair" não chegou, e esta ainda mostra a conta.
     if (wasPending && (status === 'open' || status === 'unavailable')) leaveInAllTabs()
   }, [leaveInAllTabs])
   usePendingSignOutRetry(retryPendingSignOut)
@@ -183,6 +183,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // Sem flushSync, a página seria congelada ainda com o nome da pessoa.
   const forgetBeforeFreezing = useCallback(() => {
+    // Deixada durante "Saindo…", esta página não terá outra hora de avisar.
+    if (hasTriedToSignOut.current) tellOtherTabs('signed-out')
     flushSync(() => forgetAccount('loading'))
     pagePresence.leave()
   }, [forgetAccount])
