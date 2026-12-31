@@ -35,7 +35,7 @@ export class ApiFailure extends Error {
     readonly fieldErrors: FieldError[] = [],
     /** Só em 'limited': quanto falta para poder tentar de novo. */
     readonly waitInSeconds = 0,
-    /** Só em 'refused': o código da recusa, para a tela que precisa separar 401 de 409. */
+    /** Só em 'refused' e em 'server' com resposta: o código dela, para quem precisa separar 401 de 409, ou ver o 403. */
     readonly status = 0,
     readonly resetCode: ResetCodeRefusal = {},
   ) {
@@ -97,15 +97,17 @@ async function toFailure(response: Response): Promise<ApiFailure> {
   if (response.status === TOO_MANY_REQUESTS) return toLimitFailure(response)
   if (response.status === GONE) return new ApiFailure('gone')
   if (response.status === NOT_FOUND) return new ApiFailure('not-found')
-  if (!REFUSAL_STATUSES.includes(response.status)) return new ApiFailure('server')
+  if (!REFUSAL_STATUSES.includes(response.status)) return toServerFailure(response)
   const { errors, remainingAttempts } = (await response.json()) as Problem & Partial<WrongResetCodeProblem>
   return new ApiFailure('refused', errors, 0, response.status, { remainingAttempts })
 }
 
+const toServerFailure = ({ status }: Response) => new ApiFailure('server', [], 0, status)
+
 /** Sem saber quanto falta, a tela não tem o que dizer sobre a espera: vale como falha do servidor. */
 async function toLimitFailure(response: Response): Promise<ApiFailure> {
   const seconds = Number(response.headers.get('Retry-After'))
-  if (!Number.isInteger(seconds) || seconds <= 0) return new ApiFailure('server')
+  if (!Number.isInteger(seconds) || seconds <= 0) return toServerFailure(response)
   // O corpo só diz qual limite barrou. Sem ele, ou ilegível, a espera do cabeçalho continua valendo.
   const problem = (await response.json().catch(() => null)) as Partial<TooManyResetCodesProblem> | null
   return new ApiFailure('limited', [], seconds, 0, { limit: problem?.limit })
