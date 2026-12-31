@@ -1,8 +1,6 @@
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
-import { newEmail, readSessionCode, signUp } from '../support/realAccount'
-import { OPEN_PAGE_MARK } from '../support/simulatedApi'
-
-const ELEVEN_MINUTES_IN_MS = 11 * 60_000
+import { changeMark, openTab } from '../support/device'
+import { expectOldCodeRefused, newEmail, readSessionCode, signUp } from '../support/realAccount'
 
 const brand = (page: Page) => page.getByRole('banner').getByRole('link', { name: /^Jandaira/ })
 const createAccountLink = (page: Page) => page.getByRole('banner').getByRole('link', { name: 'Criar conta' })
@@ -14,37 +12,14 @@ async function forgetToSignOut(page: Page, context: BrowserContext): Promise<str
   await page.evaluate(() => navigator.serviceWorker.ready)
   const code = await readSessionCode(context)
   await page.close()
-  // Uma página da mesma origem que não tem o site: ela não renova a marca.
-  const tab = await context.newPage()
-  await tab.goto('/icon.svg')
-  await tab.evaluate(([key, savedAt]) => localStorage.setItem(key, savedAt), [
-    OPEN_PAGE_MARK,
-    `${Date.now() - ELEVEN_MINUTES_IN_MS}`,
-  ] as const)
-  await tab.close()
+  await changeMark(context, 11)
   return code
-}
-
-async function openTab(context: BrowserContext, path: string): Promise<Page> {
-  const tab = await context.newPage()
-  await tab.goto(path)
-  return tab
 }
 
 async function expectAskedToSignIn(page: Page) {
   await expect(page).toHaveURL('/entrar?voltar=%2Fminhas-aulas')
   await expect(page.getByText('Entre de novo para continuar.')).toBeVisible()
   await expect(page.locator('body')).not.toContainText('Ana')
-}
-
-/** Espera a API encerrar a sessão, o que apaga o cookie, e tenta usar o código antigo. */
-async function expectOldCodeRefused(page: Page, context: BrowserContext, code: string) {
-  await expect.poll(() => context.cookies()).toEqual([])
-  const { hostname: domain } = new URL(page.url())
-  const cookie = { name: '__Host-jandaira-session', value: code, domain, path: '/', secure: true, httpOnly: true }
-  await context.addCookies([{ ...cookie, sameSite: 'Lax' }])
-  expect((await context.cookies()).map(({ value }) => value)).toEqual([code])
-  expect(await page.evaluate(async () => (await fetch('/api/v1/session')).status)).toBe(204)
 }
 
 test('11 minutes after Ana closes the page, the account is closed and the old code opens nothing', async ({

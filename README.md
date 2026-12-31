@@ -73,10 +73,22 @@ Um navegador que restaura as abas restaura também o cookie da sessão. Por isso
 
 Se a marca venceu e não há outra página aberta, a página encerra a sessão na API antes de qualquer outro pedido da conta. Se não consegue, age como sem conta e tenta de novo na próxima troca de página.
 
-Uma tela nova precisa respeitar isto:
+## Sair sem internet
 
-- Só pede dado da conta com `session.status === 'open'`, de `useSession`. Antes disso, a marca pode não ter sido conferida.
-- Abre a conta só por `enterAccount`, nunca chamando a API direto.
+"Sair" sempre fecha a conta na tela e no aparelho. Se a API não confirma, fica no `localStorage` a marca `jandaira-pending-sign-out` (`src/accounts/pendingSignOut.ts`), sempre com o mesmo valor: não tem prazo, hora, nem nada da pessoa ou da sessão. Ela é gravada no toque, antes do pedido, porque a página pode ser fechada durante "Saindo…".
+
+- **Com a marca,** encerrar a sessão vem antes de qualquer pedido de dado da conta, em toda aba. A página pública aparece logo, e a página da conta leva a "Entrar".
+- **Novas tentativas:** ao abrir ou trocar de página, quando a internet volta e a cada minuto (`usePendingSignOutRetry`). As duas últimas não esperam na fila: se outra aba já está encerrando ou entrando, ficam para o minuto seguinte.
+- **A marca some** quando a API confirma o encerramento, ou uma entrada nova, que também encerra a sessão antiga. Os dois passam pela trava `jandaira-opening`: a resposta de um encerramento apaga o cookie e, depois de uma entrada, apagaria o da conta nova.
+- **Recusa 403,** da proteção CSRF: não é saída pendente. A conta continua aberta, e o erro aparece no console.
+
+Se a API não disse se há conta aberta, a sessão fica em `unavailable`, e o cabeçalho mostra "Entrar" e "Sair".
+
+## O que uma tela nova precisa respeitar
+
+- Só pede dado da conta com `session.status === 'open'`, de `useSession`. Antes disso, as marcas podem não ter sido conferidas.
+- Abre a conta só por `enterAccount` e a fecha só por `signOut`, nunca chamando a API direto.
+- Se é uma página da conta, entra em `ACCOUNT_PATHS`, em `src/components/Layout.tsx`.
 - Diante de um 401, chama `refreshSession`: a conta passa a `closed`, e a tela leva a "Entrar", com "Entre de novo para continuar.". `signed-out` é só de quem saiu ou deu lugar a outra pessoa.
 - Não segura outra trava nem guarda outro dado no aparelho.
 

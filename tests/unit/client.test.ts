@@ -62,6 +62,21 @@ describe('a refusal (401, 409, 422)', () => {
   })
 })
 
+describe('a server failure', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([403, 500, 503])('keeps the status %i of the answer', async (status) => {
+    vi.stubGlobal('fetch', async () => new Response('fora do ar', { status }))
+    await expect(request('/api/v1/session')).rejects.toMatchObject({ reason: 'server', status })
+  })
+
+  it('has no status without an answer', async () => {
+    vi.stubGlobal('navigator', { onLine: true })
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('sem resposta')))
+    await expect(request('/api/v1/session')).rejects.toMatchObject({ reason: 'server', status: 0 })
+  })
+})
+
 describe('a wrong reset code (422)', () => {
   afterEach(() => vi.unstubAllGlobals())
 

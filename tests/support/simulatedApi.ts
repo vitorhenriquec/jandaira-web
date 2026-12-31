@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { type BrowserContext, expect, type Route } from '@playwright/test'
+import { type BrowserContext, expect, type Page, type Route } from '@playwright/test'
 import type {
   AccountRole,
   ChangeRoleRequest,
@@ -44,8 +44,14 @@ const MAXIMUM_CODE_FAILURES = 5
 /** O nome da marca de página aberta no aparelho. */
 export const OPEN_PAGE_MARK = 'jandaira-open-page'
 
+/** O nome da marca de saída pendente no aparelho. */
+export const PENDING_SIGN_OUT_MARK = 'jandaira-pending-sign-out'
+
 /** Tudo o que o site pode guardar no aparelho: a marca, só com a hora. */
 export const onlyTheMark = { [OPEN_PAGE_MARK]: expect.stringMatching(/^\d{13}$/) }
+
+/** Com a saída pendente, também a marca dela, sempre com o mesmo valor. */
+export const onlyTheTwoMarks = { ...onlyTheMark, [PENDING_SIGN_OUT_MARK]: 'yes' }
 
 const PERMISSION_GONE: Problem = {
   status: 410,
@@ -434,12 +440,39 @@ export class SimulatedApi {
     }
   }
 
+  /** Os pedidos de sessão desta aba demoram a chegar à API: a resposta diz quem está com a conta só depois. */
+  async holdSessionRequests(tab: Page): Promise<() => void> {
+    const { released, release } = createGate()
+    await tab.route('**/api/v1/session', async (route) => {
+      await released
+      await route.fallback()
+    })
+    return release
+  }
+
+  /** A sessão é encerrada na hora, mas a resposta só chega depois. */
+  delaySignOutAnswers(): () => void {
+    const { released, release } = createGate()
+    this.answerSignOut = (route) => this.closeAccount(route, released)
+    return release
+  }
+
   /** A sessão é encerrada, mas a conexão cai antes de a resposta chegar. */
   loseSignOutAnswers() {
     this.answerSignOut = async (route) => {
       this.endSession()
       await route.abort('connectionreset')
     }
+  }
+
+  /** Como a API sem o cabeçalho da proteção CSRF: a recusa não mexe na conta aberta. */
+  refuseSignOuts() {
+    this.answerSignOut = (route) => this.answerProblem(route, 403, 'Pedido recusado')
+  }
+
+  /** A API volta a encerrar as sessões na hora. */
+  answerSignOuts() {
+    this.answerSignOut = (route) => this.closeAccount(route)
   }
 
   neverAnswerSignOuts() {
@@ -737,8 +770,9 @@ export class SimulatedApi {
     return account?.password === password ? account.session : undefined
   }
 
-  private async closeAccount(route: Route) {
+  private async closeAccount(route: Route, released = Promise.resolve()) {
     this.endSession()
+    await released
     await route.fulfill({ status: 204 })
   }
 

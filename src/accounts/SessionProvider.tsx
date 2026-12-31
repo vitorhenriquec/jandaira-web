@@ -1,11 +1,13 @@
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { closeSession, readSession, type Session } from '../api/accounts'
+import { readSession, type Session } from '../api/accounts'
 import { ApiFailure } from '../api/client'
 import { pagePresence } from './pagePresence'
+import { hasPendingSignOut } from './pendingSignOut'
 import { openState, type SessionAnswer, type SessionState, stateAfterAnswer } from './sessionState'
 import { useFrozenPage } from './useFrozenPage'
 import { tellOtherTabs, useOtherTabs } from './useOtherTabs'
+import { usePendingSignOutRetry } from './usePendingSignOutRetry'
 
 interface SessionControl {
   session: SessionState
@@ -14,14 +16,19 @@ interface SessionControl {
   /** Abre a conta com o pedido à API, do cadastro ou de "Entrar", e avisa as outras abas. */
   enterAccount: (openAccount: () => Promise<Session>, isFormOnScreen: () => boolean) => Promise<void>
   refreshSession: () => Promise<void>
-  /** Tenta de novo encerrar a sessão vencida. Sem sessão por encerrar, não faz nada. */
-  retryClosingExpiredSession: () => Promise<void>
+  /** Tenta de novo encerrar a sessão vencida ou a da saída pendente. Sem sessão por encerrar, não faz nada. */
+  retryClosingSession: () => Promise<void>
   /** A conta pode ter fechado para todos os aparelhos, como na troca da senha: todas as abas conferem. */
   checkSessionInAllTabs: () => Promise<void>
   /** A API confirmou que esta conta tirou o próprio papel de Administrador: vale na tela sem outro pedido. */
   loseAdministration: (accountId: string) => void
-  /** Só termina bem quando a API confirma a saída. */
-  signOut: () => Promise<void>
+  /**
+   * Fecha a conta, com ou sem a confirmação da API. Só falha se a API recusa o pedido, e a conta continua aberta. Devolve
+   * se a aba ainda esperava por isso: ela pode ter descoberto antes que a conta fechou.
+   */
+  signOut: () => Promise<boolean>
+  /** Com a saída pendente, a aba de quem saiu passa a agir como sem conta: a página da conta leva a "Entrar". */
+  settlePendingSignOut: () => void
   /** Leva o e-mail de "Criar conta" a "Entrar". No endereço ou no histórico, ele ficaria no aparelho. */
   rememberEmail: (email: string) => void
   readRememberedEmail: () => string
@@ -29,7 +36,7 @@ interface SessionControl {
 
 const SessionContext = createContext<SessionControl | null>(null)
 
-/** Guarda só na memória quem está com a conta aberta; ao armazenamento do navegador vai só a marca, com a hora. */
+/** Guarda só na memória quem está com a conta aberta; ao armazenamento do navegador vão só as duas marcas do AD-26. */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState>({ status: 'loading' })
   const [forgetCount, setForgetCount] = useState(0)
@@ -38,7 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const latestChange = useRef(0)
   // Outra aba avisou que a conta pode ter mudado, e a API ainda não respondeu se mudou.
   const isInDoubt = useRef(false)
-  // Esta aba tentou "Sair", e a API ainda não disse se a conta fechou: a resposta pode ter se perdido.
+  // Esta aba espera a resposta de um toque em "Sair". Outra pode descobrir antes que a sessão acabou.
   const hasTriedToSignOut = useRef(false)
   const rememberedEmail = useRef('')
 
@@ -64,7 +71,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   /** A conta desta aba não é mais a que está aberta no navegador: a aba a esquece e avisa as outras. */
   const forgetLostAccount = useCallback(
     (status: 'signed-out' | 'closed') => {
-      // A resposta da saída pode ter se perdido: quem tentou sair e descobre depois que a conta fechou, saiu.
+      // Quem tocou em "Sair" e descobre que a conta fechou, saiu.
       const wasSignOut = status === 'closed' && hasTriedToSignOut.current
       forgetAccount(wasSignOut ? 'signed-out' : status)
       if (wasSignOut) return tellOtherTabs('signed-out')
@@ -78,16 +85,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const thisChange = ++latestChange.current
     const canAsk = await pagePresence.check()
     if (thisChange !== latestChange.current) return
-    const hadTriedToSignOut = hasTriedToSignOut.current
-    // Com a sessão vencida por encerrar, a página age como sem conta e não pede nada.
+    // Com uma sessão por encerrar, a página age como sem conta e não pede nada.
     const answer = canAsk ? await askSession() : null
     // Uma resposta atrasada não pode desfazer o que aconteceu depois dela.
     if (thisChange !== latestChange.current) return
     const next = stateAfterAnswer(latestSession.current, answer, isInDoubt.current)
     const isLost = next.status === 'signed-out' || next.status === 'closed'
     if (isLost && latestSession.current.status === 'open') return forgetLostAccount(next.status)
-    // A conta continua aberta depois da tentativa de "Sair": se ela fechar mais tarde, foi por outro motivo.
-    if (hadTriedToSignOut && answer !== 'unavailable') hasTriedToSignOut.current = false
     change(next)
   }, [change, forgetLostAccount])
 
@@ -109,8 +113,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ),
   )
 
-  const retryClosingExpiredSession = useCallback(async () => {
-    if (!pagePresence.isCounted()) await refreshSession()
+  const retryClosingSession = useCallback(async () => {
+    if (!pagePresence.isReady()) await refreshSession()
   }, [refreshSession])
 
   const checkSessionInAllTabs = useCallback(async () => {
@@ -131,18 +135,37 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [change, refreshSession],
   )
 
-  const signOut = useCallback(async () => {
-    hasTriedToSignOut.current = true
-    try {
-      await closeSession()
-    } catch (error) {
-      // Uma leitura feita durante a tentativa pode ter dito que a conta continuava aberta.
-      hasTriedToSignOut.current = true
-      throw error
-    }
+  const leaveInAllTabs = useCallback(() => {
     tellOtherTabs('signed-out')
     forgetAccount('signed-out')
   }, [forgetAccount])
+
+  const signOut = useCallback(async () => {
+    hasTriedToSignOut.current = true
+    const wasPending = await pagePresence.signOut().catch((error: unknown) => {
+      hasTriedToSignOut.current = false
+      throw error
+    })
+    // A aba já esqueceu a conta, e a pessoa pode estar escrevendo em "Entrar".
+    if (!hasTriedToSignOut.current) return false
+    if (wasPending) leaveInAllTabs()
+    // Outra pessoa pode ter entrado antes: as outras abas só conferem, para não fechar a dela.
+    else forgetLostAccount('signed-out')
+    return true
+  }, [forgetLostAccount, leaveInAllTabs])
+
+  const settlePendingSignOut = useCallback(() => {
+    if (latestSession.current.status === 'signed-out' && hasPendingSignOut()) change({ status: 'closed' })
+  }, [change])
+
+  // Não lê a sessão: em "Você saiu", a aba de quem saiu abriria a conta de quem entrou depois.
+  const retryPendingSignOut = useCallback(async () => {
+    const wasPending = await pagePresence.retrySignOut()
+    const { status } = latestSession.current
+    // O aviso da aba que tocou em "Sair" não chegou, e esta ainda mostra a conta.
+    if (wasPending && (status === 'open' || status === 'unavailable')) leaveInAllTabs()
+  }, [leaveInAllTabs])
+  usePendingSignOutRetry(retryPendingSignOut)
 
   const loseAdministration = useCallback(
     (accountId: string) => {
@@ -160,6 +183,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // Sem flushSync, a página seria congelada ainda com o nome da pessoa.
   const forgetBeforeFreezing = useCallback(() => {
+    // Deixada durante "Saindo…", esta página não terá outra hora de avisar.
+    if (hasTriedToSignOut.current) tellOtherTabs('signed-out')
     flushSync(() => forgetAccount('loading'))
     pagePresence.leave()
   }, [forgetAccount])
@@ -171,10 +196,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       forgetCount,
       enterAccount,
       refreshSession,
-      retryClosingExpiredSession,
+      retryClosingSession,
       checkSessionInAllTabs,
       loseAdministration,
       signOut,
+      settlePendingSignOut,
       rememberEmail,
       readRememberedEmail,
     }),
@@ -183,10 +209,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       forgetCount,
       enterAccount,
       refreshSession,
-      retryClosingExpiredSession,
+      retryClosingSession,
       checkSessionInAllTabs,
       loseAdministration,
       signOut,
+      settlePendingSignOut,
       rememberEmail,
       readRememberedEmail,
     ],

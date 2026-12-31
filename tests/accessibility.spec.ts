@@ -690,7 +690,7 @@ const pages: PageUnderTest[] = [
     prepare: (page) => expect(page.getByRole('alert')).toBeVisible(),
   },
   {
-    name: 'my lessons after failing to sign out without internet',
+    name: 'signed out without internet',
     path: '/minhas-aulas',
     title: 'Minhas aulas | Jandaira',
     signedInAs: 'Ana Souza',
@@ -698,19 +698,18 @@ const pages: PageUnderTest[] = [
       await expect(page.getByText('Você entrou como')).toBeVisible()
       await api.setOffline(true)
       await page.getByRole('button', { name: 'Sair' }).click()
-      await expect(page.getByRole('alert')).toContainText('Não deu para sair, porque a internet caiu.')
+      await expect(page.getByRole('heading', { name: 'Você saiu da Jandaira' })).toBeFocused()
     },
   },
   {
-    name: 'my lessons after failing to sign out with the API down',
-    path: '/minhas-aulas',
-    title: 'Minhas aulas | Jandaira',
+    name: 'home when the API did not say if there is an open account',
+    path: '/',
+    title: 'Início | Jandaira',
     signedInAs: 'Ana Souza',
-    prepare: async (page, api) => {
-      await expect(page.getByText('Você entrou como')).toBeVisible()
-      api.goDown()
-      await page.getByRole('button', { name: 'Sair' }).click()
-      await expect(page.getByRole('alert')).toContainText('Não conseguimos falar com a Jandaira.')
+    isApiDown: true,
+    prepare: async (page) => {
+      await expect(page.getByRole('banner').getByRole('link', { name: 'Entrar' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
     },
   },
   {

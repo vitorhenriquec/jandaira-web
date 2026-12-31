@@ -1,4 +1,5 @@
 import { type BrowserContext, expect, type Page, type Route, test } from '@playwright/test'
+import { changeMark, openTab, recordFromTheStart, recordRequests } from './support/device'
 import { OPEN_PAGE_MARK, onlyTheMark, SimulatedApi } from './support/simulatedApi'
 
 const PASSWORD = 'Bola#73fim'
@@ -33,48 +34,7 @@ async function startApi(context: BrowserContext) {
   return started
 }
 
-/** Mexe na marca por uma página da mesma origem que não tem o site. */
-async function changeMark(context: BrowserContext, minutesAgo: number | null) {
-  const tab = await context.newPage()
-  await tab.goto('/icon.svg')
-  await tab.evaluate(
-    ([key, savedAt]) => (savedAt === null ? localStorage.removeItem(key) : localStorage.setItem(key, savedAt)),
-    [OPEN_PAGE_MARK, minutesAgo === null ? null : `${Date.now() - minutesAgo * MINUTE}`] as const,
-  )
-  await tab.close()
-}
-
 const readMark = (page: Page) => page.evaluate((key) => localStorage.getItem(key), OPEN_PAGE_MARK)
-
-/** Anota todo texto que passa pela tela desde que a página começa a abrir, mesmo que por um instante. */
-async function recordFromTheStart(page: Page): Promise<() => Promise<string>> {
-  await page.addInitScript(() => {
-    const shown: string[] = []
-    Object.assign(window, { shown })
-    new MutationObserver(() => shown.push(document.body?.innerText ?? '')).observe(document, {
-      childList: true,
-      characterData: true,
-      subtree: true,
-    })
-  })
-  return () => page.evaluate(() => (window as unknown as { shown: string[] }).shown.join('\n'))
-}
-
-/** Os pedidos de todas as abas à API, na ordem. */
-function recordRequests(context: BrowserContext): string[] {
-  const requests: string[] = []
-  context.on('request', (request) => {
-    const { pathname } = new URL(request.url())
-    if (pathname.startsWith('/api/')) requests.push(`${request.method()} ${pathname}`)
-  })
-  return requests
-}
-
-async function openTab(context: BrowserContext, path: string) {
-  const tab = await context.newPage()
-  await tab.goto(path)
-  return tab
-}
 
 async function openMyLessons(page: Page) {
   await changeMark(page.context(), 0)
@@ -402,14 +362,14 @@ test.describe('E01-REQ-12: the session ends with the tab open', () => {
     for (const read of readings) expect(await read()).not.toContain('Você saiu')
   })
 
-  test('a "Sair" that failed long ago does not count when the session ends later', async ({ page, context }) => {
+  test('a "Sair" that the API refused long ago does not count when the session ends later', async ({ page, context }) => {
     await openMyLessons(page)
     const otherTab = await openTab(context, '/minhas-aulas')
     await expect(welcome(otherTab)).toBeVisible()
-    api.goDown()
+    api.refuseSignOuts()
+    const refused = page.waitForEvent('pageerror')
     await signOutButton(page).click()
-    await expect(page.getByRole('alert')).not.toBeEmpty()
-    api.comeBack()
+    await refused
     const answered = page.waitForResponse('**/api/v1/session')
     await brand(page).click()
     await answered
