@@ -14,6 +14,7 @@ import type { components } from '../../src/api/schema'
 type Problem = components['schemas']['Problem']
 type WrongResetCodeProblem = components['schemas']['WrongResetCodeProblem']
 type TooManyResetCodesProblem = components['schemas']['TooManyResetCodesProblem']
+type TooManySignUpsProblem = components['schemas']['TooManySignUpsProblem']
 
 /** O mesmo Problem da API para link usado, vencido, trocado e desconhecido. */
 const GONE: Problem = {
@@ -360,6 +361,28 @@ export class SimulatedApi {
     const problem: Problem = { status, title: 'Recusado', detail: 'Corrija os campos.', errors }
     this.answerSignUp = (route) =>
       route.fulfill({ status, contentType: 'application/problem+json', body: JSON.stringify(problem) })
+  }
+
+  /**
+   * Recusa os cadastros por excesso na rede, com o limite que barrou. Sem ele, o corpo não o diz; sem os segundos, a
+   * resposta chega sem Retry-After.
+   */
+  limitSignUps(limit?: TooManySignUpsProblem['limit'], waitInSeconds?: number) {
+    const problem: Problem & Partial<TooManySignUpsProblem> = {
+      status: 429,
+      title: 'Muitos cadastros',
+      detail: 'Espere os segundos indicados em Retry-After para criar a conta.',
+      errors: [],
+      limit,
+    }
+    const headers: Record<string, string> = waitInSeconds === undefined ? {} : { 'Retry-After': `${waitInSeconds}` }
+    this.answerSignUp = (route) =>
+      route.fulfill({ status: 429, headers, contentType: 'application/problem+json', body: JSON.stringify(problem) })
+  }
+
+  /** A espera acabou: os cadastros voltam a ser aceitos. */
+  liftSignUpLimit() {
+    this.answerSignUp = (route) => this.createAccount(route)
   }
 
   /** Segura as respostas até a função devolvida ser chamada. */

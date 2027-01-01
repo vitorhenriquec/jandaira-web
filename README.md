@@ -63,6 +63,12 @@ A `journey` também erra senhas de propósito. Depois de 100 erros em 15 minutos
 docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.failed_sign_ins"
 ```
 
+Criar conta também tem limite por rede: 60 contas em 1 hora, ou 20 respostas "já existe uma conta" em 15 minutos. A resposta diz em `limit` qual barrou, e o texto de cada um está em `src/accounts/signUpRefusal.ts`. Uma rodada da `journey` cria 38 contas na mesma rede. Por isso, a segunda rodada na mesma hora passa das 60 e falha. Antes de repetir, apague as contagens; apagar as contas não basta:
+
+```sh
+docker compose exec postgres psql -U postgres -d jandaira -c "DELETE FROM accounts.counted_sign_ups"
+```
+
 ## A conta fecha com o navegador
 
 Um navegador que restaura as abas restaura também o cookie da sessão. Por isso, a conta fecha depois de 10 minutos sem nenhuma página da Jandaira aberta (AD-26). Quem cuida disso é `pagePresence`, em `src/accounts/`:

@@ -17,6 +17,7 @@ import {
   type SignUpProblems,
   type SignUpValues,
 } from '../accounts/signUpForm'
+import { describeSignUpRefusal } from '../accounts/signUpRefusal'
 import { usePasswordVisibility } from '../accounts/usePasswordVisibility'
 import { createAccount } from '../api/accounts'
 import { ApiFailure } from '../api/client'
@@ -41,7 +42,7 @@ export function CreateAccount() {
 }
 
 function SignUpForm() {
-  const { values, problems, failure, isSending, form, change, showProblems, submit } = useSignUp()
+  const { values, problems, refusal, failure, isSending, form, refusalText, change, showProblems, submit } = useSignUp()
   const password = usePasswordVisibility()
   const errors = describeProblems(problems, password.isVisible)
   // O que só a API recusou também aparece nas regras.
@@ -115,6 +116,12 @@ function SignUpForm() {
         isVisible={password.isVisible}
         onBlur={() => values.passwordAgain && showProblems('passwordAgain', checkPasswordAgain(values))}
       />
+      {/* Recebe o foco, e o leitor de tela a lê por isso. Em uma região viva, ela seria lida duas vezes. */}
+      {refusal && (
+        <p ref={refusalText} tabIndex={-1} className="error-text">
+          {refusal}
+        </p>
+      )}
     </AccountForm>
   )
 }
@@ -139,11 +146,13 @@ function useSignUp() {
   const { enterAccount } = useSession()
   const [values, setValues] = useState(emptyForm)
   const [problems, setProblems] = useState(noProblems)
+  const [refusal, setRefusal] = useState<string>()
   const [failure, setFailure] = useState<string>()
   const [isSending, setIsSending] = useState(false)
   // O estado só muda no próximo desenho da tela; dois toques rápidos passariam por ele.
   const sending = useRef(false)
   const form = useRef<HTMLFormElement>(null)
+  const refusalText = useRef<HTMLParagraphElement>(null)
 
   function showProblems(field: SignUpField, found: string[]) {
     setProblems((current) => ({ ...current, [field]: found }))
@@ -164,10 +173,13 @@ function useSignUp() {
 
   function showFailure(error: unknown) {
     if (!(error instanceof ApiFailure)) throw error
-    const refusal = readRefusal(error.fieldErrors)
-    const first = findFirstWithProblem(refusal)
-    if (first) return showAllAndFocusFirst(refusal, first)
-    setFailure(describeSendingFailure(error))
+    const refused = readRefusal(error.fieldErrors)
+    const first = findFirstWithProblem(refused)
+    if (first) return showAllAndFocusFirst(refused, first)
+    const message = describeSignUpRefusal(error)
+    if (!message) return setFailure(describeSendingFailure(error))
+    flushSync(() => setRefusal(message))
+    refusalText.current?.focus()
   }
 
   async function sendToApi() {
@@ -188,6 +200,7 @@ function useSignUp() {
     event.preventDefault()
     if (sending.current) return
     setFailure(undefined)
+    setRefusal(undefined)
     const found = checkSignUp(values)
     const first = findFirstWithProblem(found)
     if (first) return showAllAndFocusFirst(found, first)
@@ -195,5 +208,5 @@ function useSignUp() {
     await sendToApi()
   }
 
-  return { values, problems, failure, isSending, form, change, showProblems, submit }
+  return { values, problems, refusal, failure, isSending, form, refusalText, change, showProblems, submit }
 }

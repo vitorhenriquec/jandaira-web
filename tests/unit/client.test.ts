@@ -16,7 +16,15 @@ describe('too many attempts (429)', () => {
   it('tells which limit of the reset code refused the request', async () => {
     await expect(answerWith({ 'Retry-After': '40' }, '{"limit":"MINUTE"}')).rejects.toMatchObject({
       reason: 'limited',
-      resetCode: { limit: 'MINUTE' },
+      details: { limit: 'MINUTE' },
+    })
+  })
+
+  it('tells which limit of the sign-up refused the request', async () => {
+    await expect(answerWith({ 'Retry-After': '900' }, '{"limit":"USED_EMAILS"}')).rejects.toMatchObject({
+      reason: 'limited',
+      waitInSeconds: 900,
+      details: { limit: 'USED_EMAILS' },
     })
   })
 
@@ -24,7 +32,7 @@ describe('too many attempts (429)', () => {
     await expect(answerWith({ 'Retry-After': '550' }, body)).rejects.toMatchObject({
       reason: 'limited',
       waitInSeconds: 550,
-      resetCode: { limit: undefined },
+      details: { limit: undefined },
     })
   })
 
@@ -85,7 +93,7 @@ describe('a wrong reset code (422)', () => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify(problem), { status: 422 }))
     await expect(request('/api/v1/password-reset/code')).rejects.toMatchObject({
       reason: 'refused',
-      resetCode: { remainingAttempts: 3 },
+      details: { remainingAttempts: 3 },
     })
   })
 })
