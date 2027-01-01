@@ -52,6 +52,25 @@ test('Ana creates the account, signs out and signs in again', async ({ page, con
   await expect(welcome(page, 'Ana Souza')).toBeVisible()
 })
 
+test('Ana gets the password wrong 5 times and reads how long to wait, and Bia signs in', async ({ page, context }) => {
+  const biaEmail = await leaveAccountReady(page, 'Bia Lima')
+  const anaEmail = await leaveAccountReady(page, 'Ana Souza')
+  await page.goto('/entrar')
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await signIn(page, anaEmail, 'Bola#73fin')
+    await expect(page.getByText('O e-mail ou a senha não confere.')).toBeFocused()
+  }
+
+  // Nem a senha certa entra. A espera começou há poucos segundos: para cima, ainda são 15 minutos.
+  await signIn(page, anaEmail)
+  await expect(page.getByText('Foram muitas tentativas. Espere 15 minutos e tente de novo.')).toBeFocused()
+  await expect(page.getByLabel('Seu e-mail')).toHaveValue(anaEmail)
+  expect(await context.cookies()).toEqual([])
+
+  await signIn(page, biaEmail)
+  await expect(welcome(page, 'Bia Lima')).toBeVisible()
+})
+
 test('Ana goes back to the page she asked for', async ({ page }) => {
   const email = await leaveAccountReady(page, 'Ana Souza')
   await page.goto('/minhas-aulas?x=1')

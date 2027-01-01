@@ -11,10 +11,147 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Lista as contas, só para o administrador. */
+        get: operations["listAccounts"];
         put?: never;
         /** Cria a conta e abre a sessão, em um cookie, e fecha a que estava aberta neste navegador. */
         post: operations["createAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lê uma conta e o papel dela, só para o administrador. */
+        get: operations["readAccountRole"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Dá, troca ou tira o papel de uma conta, só para o administrador. Vale no pedido seguinte da pessoa. */
+        put: operations["changeAccountRole"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/email-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirma o e-mail da conta do link e gasta o link. Não abre a conta neste navegador. */
+        post: operations["confirmEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/email-confirmation/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mostra o nome e o e-mail da conta do link, sem confirmar nada. */
+        post: operations["readEmailConfirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/email-confirmation/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pede outra mensagem de confirmação para o e-mail da conta aberta neste navegador. */
+        post: operations["requestConfirmationEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/password-reset/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confere o código e dá, num cookie próprio, a permissão de trocar a senha por 15 minutos. Não abre sessão. */
+        post: operations["checkPasswordResetCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/password-reset/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Troca a senha com a permissão do cookie e fecha a conta em todos os aparelhos. Não abre sessão. */
+        post: operations["changePasswordByCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/password-reset/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pede o código de troca de senha. A resposta é a mesma, com ou sem conta para o e-mail. */
+        post: operations["requestPasswordResetCode"];
         delete?: never;
         options?: never;
         head?: never;
@@ -44,6 +181,48 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountPage: {
+            /** @description As contas da página pedida. Vazio se ela passa da última. */
+            items: components["schemas"]["ListedAccount"][];
+            /**
+             * Format: int64
+             * @description Quantas contas correspondem à busca e ao papel, em todas as páginas.
+             */
+            total: number;
+        };
+        AccountRole: {
+            id: components["schemas"]["UUID"];
+            name: string;
+            email: string;
+            /**
+             * @description Nulo se a conta não tem papel.
+             * @enum {string|null}
+             */
+            role: "REVIEWER" | "ADMINISTRATOR" | null;
+            /** @description Falso até a pessoa confirmar o e-mail. Antes disso, não pode ter papel. */
+            emailConfirmed: boolean;
+            /**
+             * Format: uuid
+             * @description A última mudança de papel desta conta, ou nulo. A troca a manda de volta.
+             */
+            lastRoleChange: string | null;
+            /** @description Verdadeiro se ninguém mais tem o papel de Administrador. Esta conta não pode perdê-lo. */
+            onlyAdministrator: boolean;
+        };
+        ChangeRoleRequest: {
+            /**
+             * @description O papel novo, ou nulo para ficar sem papel.
+             * @enum {string|null}
+             */
+            role: "REVIEWER" | "ADMINISTRATOR" | null;
+            /**
+             * Format: uuid
+             * @description O lastRoleChange que a API informou desta conta, também quando ele é nulo. Se ele já não é o último, outra pessoa mudou o papel, e nada muda.
+             */
+            lastRoleChange: string | null;
+            /** @description A senha de quem pede. Obrigatória para dar ou retirar o papel de Administrador; nas outras mudanças, é ignorada. */
+            password?: string | null;
+        };
         CreateAccountRequest: {
             /** @description Até 120 caracteres. Aparece nas aulas publicadas. */
             name: string;
@@ -52,11 +231,47 @@ export interface components {
             /** @description 10 ou mais caracteres, com A-Z, a-z, 0-9 e um sinal, sem nenhum repetido. */
             password: string;
         };
+        EmailConfirmationDetails: {
+            /** @description Nome da conta do link, para a pessoa conferir se é a dela. */
+            accountName: string;
+            /** @description E-mail da conta do link. */
+            accountEmail: string;
+        };
+        EmailConfirmationRequest: {
+            /** @description O código do link, que vem depois do #. Campo que não vem vale como vazio. */
+            code: string;
+        };
         FieldError: {
             /** @example password */
             field: string;
             /** @example MISSING_UPPERCASE */
             code: string;
+        };
+        ListedAccount: {
+            id: components["schemas"]["UUID"];
+            name: string;
+            email: string;
+            /**
+             * @description Nulo se a conta não tem papel.
+             * @enum {string|null}
+             */
+            role: "REVIEWER" | "ADMINISTRATOR" | null;
+            /** @description Falso até a pessoa confirmar o e-mail pelo link da mensagem. */
+            emailConfirmed: boolean;
+        };
+        NewPasswordRequest: {
+            /** @description 10 ou mais caracteres, com A-Z, a-z, 0-9 e um sinal, sem nenhum repetido. */
+            password: string;
+        };
+        PasswordResetCodeCheck: {
+            /** @description O e-mail para o qual o código foi pedido. */
+            email: string;
+            /** @description Os 6 números da mensagem. Espaços e traços entre eles não contam. */
+            code: string;
+        };
+        PasswordResetCodeRequest: {
+            /** @description Maiúsculas e espaços nas pontas não fazem diferença. */
+            email: string;
         };
         Problem: {
             /** Format: int32 */
@@ -67,11 +282,23 @@ export interface components {
             /** @description Vazio quando o erro não é de um campo. */
             errors: components["schemas"]["FieldError"][];
         };
+        /** @enum {string} */
+        ResetCodeLimit: "MINUTE" | "EMAIL" | "NETWORK";
+        /** @enum {string} */
+        Role: "REVIEWER" | "ADMINISTRATOR";
         Session: {
             /** @description Diz se a conta é a mesma, porque duas pessoas podem ter o mesmo nome. */
             accountId: components["schemas"]["UUID"];
             /** @description Nome da pessoa que está com a conta aberta. */
             accountName: string;
+            /** @description E-mail da conta, para o aviso de confirmação. */
+            accountEmail: string;
+            /** @description Falso até a pessoa confirmar o e-mail pelo link da mensagem. */
+            emailConfirmed: boolean;
+            /** @description Verdadeiro se a conta tem o papel de Administrador. Lido do banco a cada pedido. */
+            administrator: boolean;
+            /** @description Verdadeiro se a conta tem o papel de Revisor. Lido do banco a cada pedido. */
+            reviewer: boolean;
         };
         SignInRequest: {
             /** @description Maiúsculas e espaços nas pontas não fazem diferença. */
@@ -79,8 +306,46 @@ export interface components {
             /** @description A regra da senha não é conferida aqui. */
             password: string;
         };
+        /** @enum {string} */
+        SignUpLimit: "ACCOUNTS" | "USED_EMAILS";
+        TooManyResetCodesProblem: {
+            /** Format: int32 */
+            status: number;
+            title: string;
+            /** @description O que fazer, em palavras. */
+            detail: string;
+            /** @description Vazio quando o erro não é de um campo. */
+            errors: components["schemas"]["FieldError"][];
+            /** @description O limite que barrou: 1 por minuto (MINUTE) ou 5 por hora e 10 por dia (EMAIL), para o mesmo e-mail; ou 60 por hora na mesma rede (NETWORK). */
+            limit: components["schemas"]["ResetCodeLimit"];
+        };
+        TooManySignUpsProblem: {
+            /** Format: int32 */
+            status: number;
+            title: string;
+            /** @description O que fazer, em palavras. */
+            detail: string;
+            /** @description Vazio quando o erro não é de um campo. */
+            errors: components["schemas"]["FieldError"][];
+            /** @description O limite que barrou a rede: 60 contas criadas em 1 hora (ACCOUNTS) ou 20 respostas "já existe uma conta" em 15 minutos (USED_EMAILS). */
+            limit: components["schemas"]["SignUpLimit"];
+        };
         /** Format: uuid */
         UUID: string;
+        WrongResetCodeProblem: {
+            /** Format: int32 */
+            status: number;
+            title: string;
+            /** @description O que fazer, em palavras. */
+            detail: string;
+            /** @description Vazio quando o erro não é de um campo. */
+            errors: components["schemas"]["FieldError"][];
+            /**
+             * Format: int32
+             * @description Quantas tentativas restam para o mesmo código, de 4 a 1.
+             */
+            remainingAttempts: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -90,6 +355,62 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listAccounts: {
+        parameters: {
+            query?: {
+                /** @description A primeira página é a 0. */
+                page?: number | null;
+                /** @description Só as contas com este papel. */
+                role?: components["schemas"]["Role"] | null;
+                /** @description Partes do nome ou do e-mail, sem diferença de acento ou maiúscula. A conta precisa ter todas. */
+                search?: string | null;
+                size?: number | null;
+                sort?: "NAME_ASC" | "NAME_DESC" | "NEWEST" | "OLDEST" | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description As contas da página pedida. O identificador desempata a ordem. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountPage"];
+                };
+            };
+            /** @description Algum parâmetro tem um valor não previsto. A resposta não o repete. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nenhuma conta aberta neste navegador. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A conta aberta não tem o papel de Administrador. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     createAccount: {
         parameters: {
             query?: never;
@@ -149,6 +470,501 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Cadastros demais nesta rede, com a mesma resposta para e-mail com e sem conta. `limit` diz qual limite barrou, o de espera maior. Nada é criado, a conta já aberta continua, e tentar durante a espera não a aumenta. */
+            429: {
+                headers: {
+                    /** @description Quantos segundos faltam para poder criar a conta. */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["TooManySignUpsProblem"];
+                };
+            };
+        };
+    };
+    readAccountRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["UUID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A conta, com a última mudança de papel dela. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountRole"];
+                };
+            };
+            /** @description Nenhuma conta aberta neste navegador. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A conta aberta não tem o papel de Administrador, ou a conta pedida não existe. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeAccountRole: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path: {
+                id: components["schemas"]["UUID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description A conta já com o papel pedido. Repetir o mesmo pedido dá a mesma resposta, sem mudar de novo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountRole"];
+                };
+            };
+            /** @description Falta um campo, ou algum valor não é um dos previstos. A resposta não o repete. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nenhuma conta aberta neste navegador. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A conta aberta não tem o papel de Administrador, ou a conta pedida não existe. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O papel mudou depois de lastRoleChange. Nada muda; leia a conta de novo. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nada mudou. Em errors, password com REQUIRED ou WRONG é a senha de quem pede, que falta ou não confere, e role com LAST_ADMINISTRATOR é a única conta de administrador. Sem errors, a conta não confirmou o e-mail, então não pode ter papel. A sessão continua aberta. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Muitas senhas erradas, somadas às de entrar. Vale também para a senha certa. A sessão continua aberta, e as mudanças sem o papel de Administrador continuam valendo. */
+            429: {
+                headers: {
+                    /** @description Quantos segundos faltam para poder tentar de novo. */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirmEmail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailConfirmationRequest"];
+            };
+        };
+        responses: {
+            /** @description E-mail confirmado. O link não vale mais. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description O corpo do pedido não está no formato esperado. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O link não vale mais: usado, vencido, trocado por um mais novo ou desconhecido. A resposta é a mesma nos quatro casos e não diz se a conta existe. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    readEmailConfirmation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailConfirmationRequest"];
+            };
+        };
+        responses: {
+            /** @description O link vale. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailConfirmationDetails"];
+                };
+            };
+            /** @description O corpo do pedido não está no formato esperado. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O link não vale mais: usado, vencido, trocado por um mais novo ou desconhecido. A resposta é a mesma nos quatro casos e não diz se a conta existe. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    requestConfirmationEmail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pedido aceito. A mensagem sai em seguida, com um link novo, e o link anterior deixa de valer. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nenhuma conta aberta neste navegador. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O e-mail da conta já está confirmado. Nenhuma mensagem sai. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Pedidos demais para este e-mail: 1 por minuto, 5 por hora e 10 por dia, contando a mensagem do cadastro. O pedido recusado não conta. */
+            429: {
+                headers: {
+                    /** @description Quantos segundos faltam para poder pedir de novo. */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    checkPasswordResetCode: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetCodeCheck"];
+            };
+        };
+        responses: {
+            /** @description O código vale. A permissão vai no cookie, que o site não lê. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description O corpo não está no formato esperado, ou o código não tem 6 caracteres. Não conta como erro. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O código venceu, já trocou uma senha, foi trocado por um mais novo ou chegou a 5 erros. É também a resposta ao quinto código errado e aos seguintes, e ao e-mail sem nenhum pedido. Peça outro. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O código não confere, com ou sem conta para o e-mail. `remainingAttempts` diz quantas tentativas restam. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["WrongResetCodeProblem"];
+                };
+            };
+        };
+    };
+    changePasswordByCode: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Senha trocada. Todas as sessões da conta acabaram, e os cookies da permissão e da sessão são apagados. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description O corpo do pedido não está no formato esperado. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sem permissão, ou passaram 15 minutos desde o código certo. A senha não muda; peça outro código. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A senha está fora da regra, como no cadastro; `errors` diz por quê. A permissão continua. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    requestPasswordResetCode: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Proteção CSRF. Vale qualquer valor, desde que o cabeçalho venha. */
+                "X-Jandaira-Request": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Pedido aceito, com ou sem conta. Se o e-mail tem conta, a mensagem sai em seguida, com um código que vale 15 minutos. Os anteriores deixam de valer quando ela sai. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description O corpo do pedido não está no formato esperado. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Falta a proteção CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description O e-mail está fora da regra, como no cadastro; `errors` diz por quê. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Pedidos demais, com ou sem conta: para o e-mail, 1 por minuto, 5 por hora e 10 por dia; para a rede, 60 por hora. `limit` diz qual barrou, o de espera maior. O pedido recusado não conta, e o código atual continua como estava. */
+            429: {
+                headers: {
+                    /** @description Quantos segundos faltam para poder pedir de novo. */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["TooManyResetCodesProblem"];
                 };
             };
         };
@@ -226,6 +1042,17 @@ export interface operations {
             /** @description Falta a proteção CSRF. */
             403: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Muitas entradas erradas com este e-mail nesta rede, ou nesta rede. Vale também para a senha certa, e tentar durante a espera não a aumenta. */
+            429: {
+                headers: {
+                    /** @description Quantos segundos faltam para poder tentar de novo. */
+                    "Retry-After": number;
                     [name: string]: unknown;
                 };
                 content: {

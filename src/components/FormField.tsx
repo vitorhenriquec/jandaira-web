@@ -14,6 +14,8 @@ interface FormFieldProps {
   isInvalid?: boolean
   help?: string
   maxLength?: number
+  /** O teclado que o celular abre, como o de números para o código. */
+  inputMode?: 'numeric'
   /** Identificador de outro texto que o leitor de tela lê ao entrar no campo. */
   describedBy?: string
   /** Botão dentro do campo, no fim dele. */
@@ -31,6 +33,7 @@ export function FormField({
   action,
   children,
   type = 'text',
+  inputMode,
   ...field
 }: FormFieldProps) {
   return (
@@ -56,6 +59,7 @@ export function FormField({
           autoCapitalize={field.autoComplete === 'name' ? 'words' : 'none'}
           autoCorrect="off"
           spellCheck={false}
+          inputMode={inputMode}
         />
         {action}
       </div>

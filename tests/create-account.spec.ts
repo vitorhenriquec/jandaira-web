@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { SimulatedApi } from './support/simulatedApi'
+import { onlyTheMark, SimulatedApi } from './support/simulatedApi'
 
 const VALID_PASSWORD = 'Bola#73fim'
 const HIDDEN_REPETITION = 'Toque em Mostrar a senha, o botão do olho, para ver qual.'
@@ -95,7 +95,7 @@ test.describe('E01-REQ-01: create the account', () => {
       session: Object.entries(sessionStorage).filter(([key]) => !key.startsWith('react-router')),
       databases: (await indexedDB.databases()).map(({ name }) => name),
     }))
-    expect(stored).toEqual({ local: {}, session: [], databases: [] })
+    expect(stored).toEqual({ local: onlyTheMark, session: [], databases: [] })
     expect(await context.cookies()).toEqual([])
   })
 
@@ -611,6 +611,118 @@ test.describe('E01-REQ-08: nothing typed is lost', () => {
     await expect(page.getByRole('alert')).toHaveText(
       'Não conseguimos falar com a Jandaira. Tente de novo em alguns minutos.',
     )
+  })
+})
+
+test.describe('E01-REQ-32: too many sign-ups in the network', () => {
+  const SERVER =
+    'Não conseguimos falar com a Jandaira. O que você escreveu está aqui. Tente de novo em alguns minutos.'
+  const accountsNotice = (wait: string) => `Muitas contas foram criadas nesta rede. Espere ${wait} e tente de novo.`
+  const attemptsNotice = (wait: string) => `Foram muitas tentativas. Espere ${wait} e tente de novo.`
+  const notice = (page: Page, text: string) => page.getByText(text, { exact: true })
+  const anyNotice = (page: Page) => page.getByText(/Espere .* e tente de novo\./)
+
+  for (const [reason, limit, text] of [
+    ['the accounts', 'ACCOUNTS', accountsNotice('10 minutos')],
+    ['the used e-mails', 'USED_EMAILS', attemptsNotice('10 minutos')],
+    ['a limit that the answer does not say', undefined, attemptsNotice('10 minutos')],
+  ] as const) {
+    test.describe(reason, () => {
+      test.beforeEach(async ({ page }) => {
+        api.limitSignUps(limit, 550)
+        await page.goto('/criar-conta')
+        await fillForm(page)
+        await showButton(page).click()
+        await submitButton(page).click()
+        await expect(notice(page, text)).toBeFocused()
+      })
+
+      test('the notice keeps what was typed, with the password hidden, and accepts the form later', async ({ page }) => {
+        await expectFormIntact(page)
+        await expect(passwordField(page)).toHaveAttribute('type', 'password')
+        await expect(passwordAgainField(page)).toHaveAttribute('type', 'password')
+        await expect(page).toHaveURL('/criar-conta')
+        await expect(submitButton(page)).toBeEnabled()
+        await expect(submitButton(page)).not.toHaveAttribute('aria-disabled')
+
+        api.liftSignUpLimit()
+        await submitButton(page).click()
+        await expectSignedIn(page)
+        const sent = { name: 'Ana Souza', email: 'ana@exemplo.com', password: VALID_PASSWORD }
+        expect(api.receivedSignUps).toEqual([sent, sent])
+      })
+
+      test('INV-2: the notice is outside any live region, and no field is invalid', async ({ page }) => {
+        const element = notice(page, text)
+        expect(await element.evaluate((found) => found.tagName)).toBe('P')
+        expect(await element.evaluate((found) => found.closest('[role], [aria-live], output'))).toBeNull()
+        await expect(page.getByRole('alert')).toHaveText('')
+        await expect(page.getByRole('status')).toHaveText('')
+        for (const field of [nameField(page), emailField(page), passwordField(page), passwordAgainField(page)]) {
+          await expect(field).not.toHaveAttribute('aria-invalid', 'true')
+        }
+      })
+    })
+  }
+
+  test('INV-2: trying again takes the focus back to the notice, with the new minutes', async ({ page }) => {
+    await page.goto('/criar-conta')
+    await fillForm(page)
+    for (const [limit, seconds, text] of [
+      ['ACCOUNTS', 3600, accountsNotice('60 minutos')],
+      ['ACCOUNTS', 3600, accountsNotice('60 minutos')],
+      ['USED_EMAILS', 900, attemptsNotice('15 minutos')],
+      ['USED_EMAILS', 40, attemptsNotice('1 minuto')],
+    ] as const) {
+      api.limitSignUps(limit, seconds)
+      await submitButton(page).click()
+      await expect(notice(page, text)).toBeFocused()
+      await expect(anyNotice(page)).toHaveCount(1)
+    }
+  })
+
+  test('a field outside the rule, or already used, takes the place of the notice', async ({ page }) => {
+    api.limitSignUps('ACCOUNTS', 550)
+    await page.goto('/criar-conta')
+    await fillForm(page)
+    await submitButton(page).click()
+    await expect(anyNotice(page)).toBeFocused()
+
+    api.refuseSignUps(409, [{ field: 'email', code: 'ALREADY_USED' }])
+    await submitButton(page).click()
+    await expect(emailField(page)).toBeFocused()
+    await expect(anyNotice(page)).toHaveCount(0)
+
+    api.limitSignUps('ACCOUNTS', 550)
+    await submitButton(page).click()
+    await expect(anyNotice(page)).toBeFocused()
+    await expect(emailField(page)).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  test('without knowing how long, the screen says the server failed', async ({ page }) => {
+    api.limitSignUps('ACCOUNTS')
+    await page.goto('/criar-conta')
+    await fillForm(page)
+    await submitButton(page).click()
+    await expect(page.getByRole('alert')).toHaveText(SERVER)
+    await expect(anyNotice(page)).toHaveCount(0)
+    await expectFormIntact(page)
+  })
+
+  test('only the keyboard: reads the notice, goes back to the fields and creates the account', async ({ page }) => {
+    api.limitSignUps('ACCOUNTS', 550)
+    await page.goto('/criar-conta')
+    await fillForm(page)
+    await passwordAgainField(page).press('Enter')
+    await expect(anyNotice(page)).toBeFocused()
+
+    await page.keyboard.press('Tab')
+    await expect(submitButton(page)).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(passwordAgainField(page)).toBeFocused()
+    api.liftSignUpLimit()
+    await page.keyboard.press('Enter')
+    await expectSignedIn(page)
   })
 })
 

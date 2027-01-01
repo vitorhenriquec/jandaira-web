@@ -1,6 +1,18 @@
 {
 	admin off
 	auto_https off
+
+	# O log de erro traz o endereço pedido. Depois do "?" pode haver o nome ou o e-mail que o administrador procurou,
+	# também dentro de "voltar", e o Referer repete o endereço da página: nada disso vai ao log (AD-3).
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "\?.*" "?…"
+				request>headers>Referer delete
+			}
+		}
+	}
 }
 
 :8080 {

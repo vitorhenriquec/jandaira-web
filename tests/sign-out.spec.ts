@@ -1,10 +1,5 @@
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
-import { SimulatedApi } from './support/simulatedApi'
-
-const OFFLINE =
-  'Não deu para sair, porque a internet caiu. Sua conta continua aberta neste aparelho. Tente de novo quando a internet voltar.'
-const SERVER =
-  'Não conseguimos falar com a Jandaira. Sua conta pode continuar aberta neste aparelho. Tente sair de novo em alguns minutos.'
+import { onlyTheMark, SimulatedApi } from './support/simulatedApi'
 
 const header = (page: Page) => page.getByRole('banner')
 const signOutButton = (page: Page) => page.getByRole('button', { name: 'Sair', exact: true })
@@ -239,11 +234,36 @@ test.describe('E01-REQ-09: the other tabs', () => {
     await expect(otherTab.getByText('Você entrou como Ana Souza.')).toBeVisible()
     api.loseSignOutAnswers()
     await signOutButton(page).click()
-    await expect(page.getByRole('alert')).toHaveText(SERVER)
-
-    await header(page).getByRole('link', { name: /^Jandaira/ }).click()
-    await expect(createAccountLink(page)).toBeVisible()
+    await expectSignedOut(page)
     await expectSignedOut(otherTab)
+  })
+
+  test('the tab that tried to sign out says so even when another tab finds out first', async ({ page, context }) => {
+    await openMyLessons(page)
+    const otherTab = await openInAnotherTab(context, '/minhas-aulas')
+    await expect(otherTab.getByText('Você entrou como Ana Souza.')).toBeVisible()
+    await otherTab.evaluate(() => {
+      const messages: unknown[] = []
+      Object.assign(window, { messages })
+      new BroadcastChannel('jandaira-session').onmessage = ({ data }) => messages.push(data)
+    })
+    // A leitura da outra aba sai antes do toque em "Sair" e só chega à API depois que a sessão acabou.
+    const releaseRead = await api.holdSessionRequests(otherTab)
+    await header(otherTab).getByRole('link', { name: /^Jandaira/ }).click()
+    const releaseSignOut = api.delaySignOutAnswers()
+    await signOutButton(page).click()
+    await expect.poll(() => api.receivedSignOuts.length).toBe(1)
+    releaseRead()
+
+    await expect(createAccountLink(otherTab)).toBeVisible()
+    await expectSignedOut(page)
+    const readMessages = () => otherTab.evaluate(() => (window as unknown as { messages: unknown[] }).messages)
+    await expect.poll(readMessages).toEqual(['session-ended', 'signed-out'])
+    const answered = page.waitForResponse('**/api/v1/session')
+    releaseSignOut()
+    await answered
+    await expectSignedOut(page)
+    expect(await readMessages()).toEqual(['session-ended', 'signed-out'])
   })
 
   for (const path of ['/entrar', '/criar-conta']) {
@@ -257,10 +277,7 @@ test.describe('E01-REQ-09: the other tabs', () => {
       await openMyLessons(page)
       api.loseSignOutAnswers()
       await signOutButton(page).click()
-      await expect(page.getByRole('alert')).toHaveText(SERVER)
-
-      await header(page).getByRole('link', { name: /^Jandaira/ }).click()
-      await expect(createAccountLink(page)).toBeVisible()
+      await expectSignedOut(page)
       for (const field of await fields.all()) await expect(field).toHaveValue('')
       await expect(formTab).toHaveURL(path)
     })
@@ -313,7 +330,8 @@ test.describe('E01-REQ-10: nothing stays in the device', () => {
       databases: (await indexedDB.databases()).map(({ name }) => name),
       caches: await caches.keys(),
     }))
-    expect(stored).toMatchObject({ local: {}, session: [], databases: [], caches: [] })
+    expect(stored.local).toEqual(onlyTheMark)
+    expect(stored).toMatchObject({ session: [], databases: [], caches: [] })
     expect(stored.everything).not.toContain('Ana')
     expect(await context.cookies()).toEqual([])
   })
@@ -413,81 +431,6 @@ test.describe('E01-REQ-10: nothing stays in the device', () => {
   })
 })
 
-test.describe('E01-REQ-09: when signing out fails', () => {
-  test('without internet, and then with it back', async ({ page }) => {
-    await openMyLessons(page)
-    await api.setOffline(true)
-    await signOutButton(page).click()
-    await expect(page.getByRole('alert')).toHaveText(OFFLINE)
-    await expect(page.getByText('Você entrou como Ana Souza.')).toBeVisible()
-    await expect(page.getByRole('status')).toBeEmpty()
-
-    await api.setOffline(false)
-    await signOutButton(page).click()
-    await expectSignedOut(page)
-    await expect(page.getByText(OFFLINE)).toHaveCount(0)
-  })
-
-  test('with the API down, and then with it back', async ({ page }) => {
-    await openMyLessons(page)
-    api.goDown()
-    await signOutButton(page).click()
-    await expect(page.getByRole('alert')).toHaveText(SERVER)
-    await expect(page.getByText('Você entrou como Ana Souza.')).toBeVisible()
-
-    api.comeBack()
-    const release = api.holdSignOuts()
-    await signOutButton(page).click()
-    await expect(page.getByRole('status')).toHaveText('Saindo…')
-    await expect(page.getByRole('alert')).toBeEmpty()
-    release()
-    await expectSignedOut(page)
-  })
-
-  test('when the API never answers', async ({ page }) => {
-    await page.clock.install()
-    api.neverAnswerSignOuts()
-    await openMyLessons(page)
-    await signOutButton(page).click()
-    await expect(page.getByRole('status')).toHaveText('Saindo…')
-    await page.clock.runFor(20_000)
-    await expect(page.getByRole('alert')).toHaveText(SERVER)
-    await expect(page.getByText('Você entrou como Ana Souza.')).toBeVisible()
-  })
-
-  test('the other tabs stay open', async ({ page, context }) => {
-    const otherTab = await openInAnotherTab(context, '/minhas-aulas')
-    await openMyLessons(page)
-    api.goDown()
-    await signOutButton(page).click()
-    await expect(page.getByRole('alert')).toHaveText(SERVER)
-    await expect(otherTab.getByText('Você entrou como Ana Souza.')).toBeVisible()
-  })
-
-  test('the message goes away in another page', async ({ page }) => {
-    await openMyLessons(page)
-    api.goDown()
-    await signOutButton(page).click()
-    await expect(page.getByRole('alert')).toHaveText(SERVER)
-    await header(page).getByRole('link', { name: /^Jandaira/ }).click()
-    await expect(page).toHaveURL('/')
-    await expect(page.getByText(SERVER)).toHaveCount(0)
-    await expect(signOutButton(page)).toBeVisible()
-  })
-
-  test('the message is right below the header', async ({ page }) => {
-    await openMyLessons(page)
-    api.goDown()
-    await signOutButton(page).click()
-    const message = await page.getByRole('alert').boundingBox()
-    const top = await header(page).boundingBox()
-    const title = await page.getByRole('heading', { level: 1 }).boundingBox()
-    if (!message || !top || !title) throw new Error('Cabeçalho, mensagem e título precisam estar na tela')
-    expect(message.y).toBeGreaterThanOrEqual(top.y + top.height)
-    expect(message.y + message.height).toBeLessThanOrEqual(title.y)
-  })
-})
-
 test.describe('INV-2: only the keyboard', () => {
   test('reaches "Sair", signs out and reaches "Entrar"', async ({ page }) => {
     await openMyLessons(page)
@@ -504,16 +447,5 @@ test.describe('INV-2: only the keyboard', () => {
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL('/entrar')
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
-  })
-
-  test('the focus stays on "Sair" when it fails', async ({ page }) => {
-    await openMyLessons(page)
-    // A área do aviso já existe antes da falha; sem isso, alguns leitores de tela não a anunciam.
-    await expect(page.getByRole('alert')).toBeEmpty()
-    api.goDown()
-    await signOutButton(page).focus()
-    await page.keyboard.press('Space')
-    await expect(page.getByRole('alert')).toHaveText(SERVER)
-    await expect(signOutButton(page)).toBeFocused()
   })
 })

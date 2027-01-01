@@ -1,8 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Navigate, useLocation } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { MAXIMUM_EMAIL_LENGTH } from '../accounts/emailCheck'
-import { SHOW_PASSWORD_HINT } from '../accounts/passwordRule'
 import { readReturnPath } from '../accounts/returnPath'
 import { describeSendingFailure } from '../accounts/sendingFailure'
 import { useSession } from '../accounts/SessionProvider'
@@ -13,15 +12,13 @@ import {
   type SignInField,
   type SignInValues,
 } from '../accounts/signInForm'
+import { describeRefusal } from '../accounts/signInRefusal'
 import { usePasswordVisibility } from '../accounts/usePasswordVisibility'
 import { signIn } from '../api/accounts'
 import { ApiFailure } from '../api/client'
 import { AccountForm } from '../components/AccountForm'
 import { FormField } from '../components/FormField'
 import { PasswordField } from '../components/PasswordField'
-
-const REFUSED_MESSAGE =
-  `O e-mail ou a senha não confere. ${SHOW_PASSWORD_HINT} e confira. Letra maiúscula e minúscula fazem diferença.`
 
 export function SignIn() {
   const { session, forgetCount } = useSession()
@@ -41,8 +38,9 @@ export function SignIn() {
 }
 
 function SignInForm() {
-  const { values, errors, isRefused, failure, isSending, form, refusal, change, submit } = useSignIn()
+  const { values, errors, refusal, failure, isSending, form, refusalText, change, submit } = useSignIn()
   const password = usePasswordVisibility()
+  const { rememberEmail } = useSession()
 
   function hidePasswordAndSubmit(event: FormEvent) {
     password.hideNow()
@@ -57,54 +55,66 @@ function SignInForm() {
   })
 
   return (
-    <AccountForm
-      ref={form}
-      onSubmit={hidePasswordAndSubmit}
-      submitLabel="Entrar"
-      sendingLabel="Entrando…"
-      isSending={isSending}
-      failure={failure}
-    >
-      <FormField
-        {...fieldProps('email')}
-        label="Seu e-mail"
-        type="email"
-        autoComplete="username"
-        maxLength={MAXIMUM_EMAIL_LENGTH}
-      />
-      <PasswordField
-        {...fieldProps('password')}
-        label="Sua senha"
-        autoComplete="current-password"
-        describedBy="aviso-da-senha"
-        isVisible={password.isVisible}
-        onToggleVisibility={password.toggle}
+    <>
+      <AccountForm
+        ref={form}
+        onSubmit={hidePasswordAndSubmit}
+        submitLabel="Entrar"
+        sendingLabel="Entrando…"
+        isSending={isSending}
+        failure={failure}
       >
-        <p id="aviso-da-senha" className="field-note">
-          Outras pessoas usam este aparelho? Não salve a senha no navegador.
-        </p>
-      </PasswordField>
-      {/* Recebe o foco, e o leitor de tela a lê por isso. Em uma região viva, ela seria lida duas vezes. */}
-      {isRefused && (
-        <p ref={refusal} tabIndex={-1} className="error-text">
-          {REFUSED_MESSAGE}
-        </p>
-      )}
-    </AccountForm>
+        <FormField
+          {...fieldProps('email')}
+          label="Seu e-mail"
+          type="email"
+          autoComplete="username"
+          maxLength={MAXIMUM_EMAIL_LENGTH}
+        />
+        <PasswordField
+          {...fieldProps('password')}
+          label="Sua senha"
+          autoComplete="current-password"
+          describedBy="aviso-da-senha"
+          isVisible={password.isVisible}
+          onToggleVisibility={password.toggle}
+        >
+          <p id="aviso-da-senha" className="field-note">
+            Outras pessoas usam este aparelho? Não salve a senha no navegador.
+          </p>
+        </PasswordField>
+        {/* Recebe o foco, e o leitor de tela a lê por isso. Em uma região viva, ela seria lida duas vezes. */}
+        {refusal && (
+          <p ref={refusalText} tabIndex={-1} className="error-text">
+            {refusal}
+          </p>
+        )}
+      </AccountForm>
+      <p className="follow-up">
+        {/* O e-mail vai à outra tela só pela memória da página, nunca pelo endereço. */}
+        <Link
+          className="button button-secondary"
+          to="/esqueci-a-senha"
+          onClick={() => rememberEmail(values.email.trim())}
+        >
+          Esqueci a senha
+        </Link>
+      </p>
+    </>
   )
 }
 
 function useSignIn() {
-  const { receiveSession, readRememberedEmail, rememberEmail } = useSession()
+  const { enterAccount, readRememberedEmail, rememberEmail } = useSession()
   const [values, setValues] = useState<SignInValues>(() => ({ email: readRememberedEmail(), password: '' }))
   const [errors, setErrors] = useState<SignInErrors>({})
-  const [isRefused, setIsRefused] = useState(false)
+  const [refusal, setRefusal] = useState<string>()
   const [failure, setFailure] = useState<string>()
   const [isSending, setIsSending] = useState(false)
   // O estado só muda no próximo desenho da tela; dois toques rápidos passariam por ele.
   const sending = useRef(false)
   const form = useRef<HTMLFormElement>(null)
-  const refusal = useRef<HTMLParagraphElement>(null)
+  const refusalText = useRef<HTMLParagraphElement>(null)
 
   // O e-mail que veio de "Criar conta" serve uma vez só.
   useEffect(() => rememberEmail(''), [rememberEmail])
@@ -123,17 +133,17 @@ function useSignIn() {
 
   function showFailure(error: unknown) {
     if (!(error instanceof ApiFailure)) throw error
-    if (error.reason !== 'refused') return setFailure(describeSendingFailure(error))
-    flushSync(() => setIsRefused(true))
-    refusal.current?.focus()
+    const message = describeRefusal(error)
+    if (!message) return setFailure(describeSendingFailure(error))
+    flushSync(() => setRefusal(message))
+    refusalText.current?.focus()
   }
 
   async function sendToApi() {
     sending.current = true
     setIsSending(true)
     try {
-      const session = await signIn(values)
-      await receiveSession(session, form.current !== null)
+      await enterAccount(() => signIn(values), () => form.current !== null)
     } catch (error) {
       showFailure(error)
     } finally {
@@ -146,12 +156,12 @@ function useSignIn() {
     event.preventDefault()
     if (sending.current) return
     setFailure(undefined)
-    setIsRefused(false)
+    setRefusal(undefined)
     const found = checkSignIn(values)
     const first = findFirstWithError(found)
     if (first) return showErrorsAndFocus(found, first)
     await sendToApi()
   }
 
-  return { values, errors, isRefused, failure, isSending, form, refusal, change, submit }
+  return { values, errors, refusal, failure, isSending, form, refusalText, change, submit }
 }

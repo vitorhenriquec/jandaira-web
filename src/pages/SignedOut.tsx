@@ -1,7 +1,10 @@
 import { Link, Navigate } from 'react-router'
 import { useSession } from '../accounts/SessionProvider'
 
-/** Só diz que a pessoa saiu quando a API confirma que não há conta aberta. */
+/**
+ * Só diz que a pessoa saiu quando a API confirma que não há conta aberta, ou com a saída pendente: a conta já fechou
+ * neste aparelho, e a sessão acaba na API quando a conexão volta.
+ */
 export function SignedOut() {
   const { session } = useSession()
   if (session.status === 'loading') return <p role="status">Abrindo…</p>
