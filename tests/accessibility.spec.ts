@@ -38,6 +38,23 @@ async function fillSignUp(page: Page) {
   await page.getByLabel('Escreva a senha de novo').fill('Bola#73fim')
 }
 
+const signUpLimitStates: PageUnderTest[] = (
+  [
+    ['ACCOUNTS', 3600, 'Muitas contas foram criadas nesta rede. Espere 60 minutos e tente de novo.'],
+    ['USED_EMAILS', 900, 'Foram muitas tentativas. Espere 15 minutos e tente de novo.'],
+  ] as const
+).map(([limit, seconds, notice]) => ({
+  name: `create account while the network waits (${limit})`,
+  path: '/criar-conta',
+  title: 'Criar conta | Jandaira',
+  prepare: async (page, api) => {
+    api.limitSignUps(limit, seconds)
+    await fillSignUp(page)
+    await page.getByRole('button', { name: 'Criar conta' }).click()
+    await expect(page.getByText(notice, { exact: true })).toBeFocused()
+  },
+}))
+
 /** Toca em "Enviar a mensagem de novo" e espera o texto que a tela mostra depois. */
 async function sendAgain(page: Page, shown: string) {
   await page.getByRole('button', { name: 'Enviar a mensagem de novo' }).click()
@@ -608,6 +625,7 @@ const pages: PageUnderTest[] = [
       await expect(page.getByRole('button', { name: 'Entrar com este e-mail' })).toBeVisible()
     },
   },
+  ...signUpLimitStates,
   { name: 'sign in', path: '/entrar', title: 'Entrar | Jandaira' },
   ...forgotPasswordStates,
   {

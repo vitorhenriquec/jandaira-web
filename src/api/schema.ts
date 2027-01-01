@@ -306,6 +306,8 @@ export interface components {
             /** @description A regra da senha não é conferida aqui. */
             password: string;
         };
+        /** @enum {string} */
+        SignUpLimit: "ACCOUNTS" | "USED_EMAILS";
         TooManyResetCodesProblem: {
             /** Format: int32 */
             status: number;
@@ -316,6 +318,17 @@ export interface components {
             errors: components["schemas"]["FieldError"][];
             /** @description O limite que barrou: 1 por minuto (MINUTE) ou 5 por hora e 10 por dia (EMAIL), para o mesmo e-mail; ou 60 por hora na mesma rede (NETWORK). */
             limit: components["schemas"]["ResetCodeLimit"];
+        };
+        TooManySignUpsProblem: {
+            /** Format: int32 */
+            status: number;
+            title: string;
+            /** @description O que fazer, em palavras. */
+            detail: string;
+            /** @description Vazio quando o erro não é de um campo. */
+            errors: components["schemas"]["FieldError"][];
+            /** @description O limite que barrou a rede: 60 contas criadas em 1 hora (ACCOUNTS) ou 20 respostas "já existe uma conta" em 15 minutos (USED_EMAILS). */
+            limit: components["schemas"]["SignUpLimit"];
         };
         /** Format: uuid */
         UUID: string;
@@ -457,6 +470,17 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Cadastros demais nesta rede, com a mesma resposta para e-mail com e sem conta. `limit` diz qual limite barrou, o de espera maior. Nada é criado, a conta já aberta continua, e tentar durante a espera não a aumenta. */
+            429: {
+                headers: {
+                    /** @description Quantos segundos faltam para poder criar a conta. */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["TooManySignUpsProblem"];
                 };
             };
         };

@@ -2,9 +2,11 @@ import type { components } from './schema'
 
 export type FieldError = components['schemas']['FieldError']
 export type ResetCodeLimit = components['schemas']['ResetCodeLimit']
+export type SignUpLimit = components['schemas']['SignUpLimit']
 type Problem = components['schemas']['Problem']
 type WrongResetCodeProblem = components['schemas']['WrongResetCodeProblem']
 type TooManyResetCodesProblem = components['schemas']['TooManyResetCodesProblem']
+type TooManySignUpsProblem = components['schemas']['TooManySignUpsProblem']
 
 // O cálculo do resumo da senha e uma internet lenta cabem com folga neste tempo.
 const TIMEOUT_IN_MS = 20_000
@@ -20,12 +22,12 @@ const GONE = 410
 // O que foi pedido não existe para esta conta, como uma tela do administrador para quem não tem o papel.
 const NOT_FOUND = 404
 
-/** O que só "Esqueci a senha" recebe junto com a recusa. */
-interface ResetCodeRefusal {
+/** O que só algumas recusas trazem. */
+interface RefusalDetails {
   /** Só no código errado: quantas tentativas restam. */
   remainingAttempts?: number
-  /** Só no pedido de código recusado por excesso: qual limite barrou. */
-  limit?: ResetCodeLimit
+  /** Só no pedido de código e no cadastro recusados por excesso: qual limite barrou. */
+  limit?: ResetCodeLimit | SignUpLimit
 }
 
 /** Por que um pedido à API não deu certo: cada motivo tem a sua mensagem na tela. */
@@ -37,7 +39,7 @@ export class ApiFailure extends Error {
     readonly waitInSeconds = 0,
     /** Só em 'refused' e em 'server' com resposta: o código dela, para quem precisa separar 401 de 409, ou ver o 403. */
     readonly status = 0,
-    readonly resetCode: ResetCodeRefusal = {},
+    readonly details: RefusalDetails = {},
   ) {
     super(`A API não atendeu ao pedido: ${reason}`)
   }
@@ -109,6 +111,8 @@ async function toLimitFailure(response: Response): Promise<ApiFailure> {
   const seconds = Number(response.headers.get('Retry-After'))
   if (!Number.isInteger(seconds) || seconds <= 0) return toServerFailure(response)
   // O corpo só diz qual limite barrou. Sem ele, ou ilegível, a espera do cabeçalho continua valendo.
-  const problem = (await response.json().catch(() => null)) as Partial<TooManyResetCodesProblem> | null
+  const problem = (await response.json().catch(() => null)) as Partial<
+    TooManyResetCodesProblem | TooManySignUpsProblem
+  > | null
   return new ApiFailure('limited', [], seconds, 0, { limit: problem?.limit })
 }

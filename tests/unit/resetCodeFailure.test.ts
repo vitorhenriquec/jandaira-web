@@ -44,6 +44,10 @@ describe('E01-REQ-42: what a request over the limit says', () => {
     )
   })
 
+  it.each([undefined, 'A_NEW_LIMIT' as ResetCodeLimit])('with the limit "%s", says what the sign-up says', (limit) => {
+    expect(describeCodeRequestFailure(new ApiFailure('limited', [], 40, 0, { limit }))).toMatch(/^Não conseguimos falar/)
+  })
+
   it('without internet or with the server down, says what the sign-up says', () => {
     expect(describeCodeRequestFailure(new ApiFailure('offline'))).toMatch(/^Sem internet/)
     expect(describeCodeRequestFailure(new ApiFailure('server'))).toMatch(/^Não conseguimos falar/)
