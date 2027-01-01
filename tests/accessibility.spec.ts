@@ -1,17 +1,212 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
+import { SimulatedApi } from './support/simulatedApi'
 
-// Toda página nova entra nesta lista.
-const pages = [
-  { path: '/', title: 'Início | Jandaira' },
-  { path: '/endereco-que-nao-existe', title: 'Página não encontrada | Jandaira' },
+interface PageUnderTest {
+  name: string
+  path: string
+  title: string
+  signedInAs?: string
+  isApiDown?: boolean
+  prepare?: (page: Page, api: SimulatedApi) => Promise<void>
+}
+
+/** Deixa as regras no estado pedido. */
+async function leavePassword(page: Page, password: string, isVisible: boolean) {
+  await page.getByLabel('Crie uma senha').fill(password)
+  await page.getByLabel('Crie uma senha').press('Tab')
+  if (isVisible) await page.getByRole('button', { name: 'Mostrar a senha' }).click()
+}
+
+const ALREADY_USED = [{ field: 'email', code: 'ALREADY_USED' }]
+
+async function fillSignUp(page: Page) {
+  await page.getByLabel('Seu nome').fill('Ana Souza')
+  await page.getByLabel('Seu e-mail').fill('ana@exemplo.com')
+  await page.getByLabel('Crie uma senha').fill('Bola#73fim')
+  await page.getByLabel('Escreva a senha de novo').fill('Bola#73fim')
+}
+
+async function sendSignIn(page: Page, email: string, password: string) {
+  await page.getByLabel('Seu e-mail').fill(email)
+  await page.getByLabel('Sua senha').fill(password)
+  await page.getByRole('button', { name: 'Entrar' }).click()
+}
+
+const passwordStates = [
+  { state: 'met', password: 'Bola#73fim', word: 'Certo' },
+  { state: 'missing', password: 'bola', word: 'Falta' },
+  { state: 'repeated', password: 'Bola#77fim', word: 'Repetiu' },
 ]
 
-for (const { path, title } of pages) {
-  test.describe(path, () => {
-    test.beforeEach(async ({ page }) => {
+const createAccountWithPassword: PageUnderTest[] = passwordStates.flatMap(({ state, password, word }) =>
+  [false, true].map((isVisible) => ({
+    name: `create account with rules ${state} and the password ${isVisible ? 'visible' : 'hidden'}`,
+    path: '/criar-conta',
+    title: 'Criar conta | Jandaira',
+    prepare: async (page: Page) => {
+      await leavePassword(page, password, isVisible)
+      await expect(page.getByText(word, { exact: true }).first()).toBeVisible()
+    },
+  })),
+)
+
+// Toda página nova entra nesta lista, também com os erros na tela.
+const pages: PageUnderTest[] = [
+  { name: 'home', path: '/', title: 'Início | Jandaira' },
+  {
+    name: 'home with an open account',
+    path: '/',
+    title: 'Início | Jandaira',
+    signedInAs: 'Ana Souza',
+    prepare: (page) => expect(page.getByRole('link', { name: 'Minhas aulas' })).toBeVisible(),
+  },
+  { name: 'not found', path: '/endereco-que-nao-existe', title: 'Página não encontrada | Jandaira' },
+  { name: 'create account', path: '/criar-conta', title: 'Criar conta | Jandaira' },
+  {
+    name: 'create account with errors',
+    path: '/criar-conta',
+    title: 'Criar conta | Jandaira',
+    prepare: async (page) => {
+      await page.getByLabel('Crie uma senha').fill('aa')
+      await page.getByRole('button', { name: 'Criar conta' }).click()
+      await expect(page.getByText('Escreva seu nome.')).toBeVisible()
+    },
+  },
+  ...createAccountWithPassword,
+  {
+    name: 'create account with the API down',
+    path: '/criar-conta',
+    title: 'Criar conta | Jandaira',
+    isApiDown: true,
+    prepare: async (page) => {
+      await fillSignUp(page)
+      await page.getByRole('button', { name: 'Criar conta' }).click()
+      await expect(page.getByRole('alert')).toContainText('Não conseguimos falar com a Jandaira.')
+    },
+  },
+  {
+    name: 'create account with an e-mail that has an account',
+    path: '/criar-conta',
+    title: 'Criar conta | Jandaira',
+    prepare: async (page, api) => {
+      api.refuseSignUps(409, ALREADY_USED)
+      await fillSignUp(page)
+      await page.getByRole('button', { name: 'Criar conta' }).click()
+      await expect(page.getByRole('button', { name: 'Entrar com este e-mail' })).toBeVisible()
+    },
+  },
+  { name: 'sign in', path: '/entrar', title: 'Entrar | Jandaira' },
+  {
+    name: 'sign in to go on to a page of the account',
+    path: '/minhas-aulas?x=1',
+    title: 'Entrar | Jandaira',
+    prepare: (page) => expect(page.getByText('Entre de novo para continuar.')).toBeVisible(),
+  },
+  {
+    name: 'sign in with empty fields',
+    path: '/entrar',
+    title: 'Entrar | Jandaira',
+    prepare: async (page) => {
+      await sendSignIn(page, '', '')
+      await expect(page.getByText('Escreva sua senha.')).toBeVisible()
+    },
+  },
+  {
+    name: 'sign in with an incomplete e-mail and the password visible',
+    path: '/entrar',
+    title: 'Entrar | Jandaira',
+    prepare: async (page) => {
+      await sendSignIn(page, 'ana@exemplo', 'Bola#73fim')
+      await expect(page.getByText('O e-mail está incompleto.')).toBeVisible()
+      await page.getByRole('button', { name: 'Mostrar a senha' }).click()
+    },
+  },
+  {
+    name: 'sign in with a wrong password',
+    path: '/entrar',
+    title: 'Entrar | Jandaira',
+    prepare: async (page) => {
+      await sendSignIn(page, 'ana@exemplo.com', 'Bola#73fin')
+      await expect(page.getByText('O e-mail ou a senha não confere.')).toBeFocused()
+    },
+  },
+  {
+    name: 'sign in with the API down',
+    path: '/entrar',
+    title: 'Entrar | Jandaira',
+    isApiDown: true,
+    prepare: async (page) => {
+      await sendSignIn(page, 'ana@exemplo.com', 'Bola#73fim')
+      await expect(page.getByRole('alert')).toContainText('Não conseguimos falar com a Jandaira.')
+    },
+  },
+  {
+    name: 'sign in without internet',
+    path: '/entrar',
+    title: 'Entrar | Jandaira',
+    prepare: async (page, api) => {
+      await api.setOffline(true)
+      await sendSignIn(page, 'ana@exemplo.com', 'Bola#73fim')
+      await expect(page.getByRole('alert')).toContainText('Sem internet, não dá para continuar.')
+    },
+  },
+  {
+    name: 'my lessons',
+    path: '/minhas-aulas',
+    title: 'Minhas aulas | Jandaira',
+    // Sem espaço, o nome mais longo que cabe não pode empurrar a página para o lado.
+    signedInAs: 'A'.repeat(120),
+    prepare: (page) => expect(page.getByText('Você entrou como')).toBeVisible(),
+  },
+  {
+    name: 'my lessons with the API down',
+    path: '/minhas-aulas',
+    title: 'Minhas aulas | Jandaira',
+    isApiDown: true,
+    prepare: (page) => expect(page.getByRole('alert')).toBeVisible(),
+  },
+  {
+    name: 'my lessons after failing to sign out without internet',
+    path: '/minhas-aulas',
+    title: 'Minhas aulas | Jandaira',
+    signedInAs: 'Ana Souza',
+    prepare: async (page, api) => {
+      await expect(page.getByText('Você entrou como')).toBeVisible()
+      await api.setOffline(true)
+      await page.getByRole('button', { name: 'Sair' }).click()
+      await expect(page.getByRole('alert')).toContainText('Não deu para sair, porque a internet caiu.')
+    },
+  },
+  {
+    name: 'my lessons after failing to sign out with the API down',
+    path: '/minhas-aulas',
+    title: 'Minhas aulas | Jandaira',
+    signedInAs: 'Ana Souza',
+    prepare: async (page, api) => {
+      await expect(page.getByText('Você entrou como')).toBeVisible()
+      api.goDown()
+      await page.getByRole('button', { name: 'Sair' }).click()
+      await expect(page.getByRole('alert')).toContainText('Não conseguimos falar com a Jandaira.')
+    },
+  },
+  {
+    name: 'signed out',
+    path: '/voce-saiu',
+    title: 'Você saiu | Jandaira',
+    prepare: (page) => expect(page.getByRole('heading', { name: 'Você saiu da Jandaira' })).toBeVisible(),
+  },
+]
+
+for (const { name, path, title, signedInAs, isApiDown, prepare } of pages) {
+  test.describe(name, () => {
+    test.beforeEach(async ({ page, context }) => {
+      const api = await SimulatedApi.start(context)
+      if (signedInAs) api.openAccount(signedInAs)
+      if (isApiDown) api.goDown()
       await page.goto(path)
       await expect(page).toHaveTitle(title)
+      await prepare?.(page, api)
     })
 
     test('has no WCAG 2.2 A or AA violation', async ({ page }) => {
@@ -32,10 +227,13 @@ for (const { path, title } of pages) {
       )
     })
 
-    test('links and buttons are at least 44 px tall', async ({ page }) => {
-      const targets = page.locator('a:not(.skip-link), button')
+    test('links, buttons and fields are at least 44 px tall', async ({ page }) => {
+      const targets = page.locator('a:not(.skip-link), button, input')
       for (const target of await targets.all()) {
-        expect((await target.boundingBox())?.height, await target.innerText()).toBeGreaterThanOrEqual(44)
+        const height = (await target.boundingBox())?.height ?? 0
+        // O Firefox mede 43,99998 onde há 44.
+        const rounded = Math.round(height * 100) / 100
+        expect(rounded, await target.evaluate((element) => element.outerHTML)).toBeGreaterThanOrEqual(44)
       }
     })
   })
@@ -43,19 +241,21 @@ for (const { path, title } of pages) {
 
 test('the keyboard reaches the content on the first Tab', async ({ page }) => {
   await page.goto('/')
-  await page.keyboard.press('Tab')
   const skipLink = page.getByRole('link', { name: 'Ir para o conteúdo' })
+  // Em máquina lenta, o Tab chegaria antes de a página ser desenhada e se perderia.
+  await expect(skipLink).toBeAttached()
+  await page.keyboard.press('Tab')
   await expect(skipLink).toBeFocused()
   await expect(skipLink).toBeInViewport()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('main')).toBeFocused()
 })
 
-test('changing pages moves the focus to the content', async ({ page }) => {
+test('changing pages moves the focus to the title', async ({ page }) => {
   await page.goto('/endereco-que-nao-existe')
   await page.getByRole('link', { name: 'Voltar para o início' }).click()
   await expect(page).toHaveTitle('Início | Jandaira')
-  await expect(page.getByRole('main')).toBeFocused()
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
 })
 
 test('reduced motion disables smooth scrolling', async ({ page }) => {
